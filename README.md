@@ -1,36 +1,14 @@
-# SENUBIA 0.1.2 — Corrección de acceso e inicio
+# SENUBIA 0.2.1 — Interfaz y flujos SITRA
 
-Leé **LEEME_PRIMERO.txt** para actualizar o instalar. Esta distribución conserva el alcance piloto existente.
+SENUBIA Una innovación de [Electrónica Gambino](https://electronicagambino.com/). PHP 8.2+ y MySQL/MariaDB.
 
-# SENUBIA 0.1.2 — Primera versión piloto instalable
+Para actualizar la instalación existente o instalar en XAMPP/Hostinger, leer **LEEME_PRIMERO.txt** y **docs/ACTUALIZAR_021.md**. Conservar configuración, documentos y base de datos. No reinstalar una instalación existente.
 
-**Sistema Educativo en la Nube con IA**  
-SENUBIA Una innovación de [Electrónica Gambino](https://electronicagambino.com/)
+Se recuperan la pantalla y métodos de acceso de SITRA, perfil, roles, notificaciones, chat, Calculín, calculadora, guía, configuración e integraciones. Registros se elimina de la navegación y API. Configuraciones → Actualizaciones permite validar, aplicar y revertir patches con respaldo de archivos e historial. Se conservan los módulos educativos y SaaS. Google, SMTP e IA requieren configuración y validación con cuentas reales.
 
-Fecha: 28/12/2026. Backend PHP 8.2+, MySQL 8 o MariaDB 10.6+, frontend HTML/CSS/JavaScript. Sin Node.js, Python, Composer ni procesos permanentes para instalar o usar el producto en Hostinger.
+## Novedades 0.2.1
 
-## Leer primero
-
-Esta es una **primera versión piloto funcional**, no una certificación de que todo el alcance conversado esté terminado ni una garantía de producción. Incluye aplicación, instalador web, base de datos, código fuente y documentación. No incluye datos reales de SITRA ni migra automáticamente los usuarios o registros de Supabase.
-
-La interfaz reutiliza **sin modificaciones la hoja de estilos de SITRA**, junto con su patrón de cabecera, menú lateral, tablas, tarjetas, diálogos, modos claro/oscuro y barra móvil. Se reemplazó la lógica de Supabase por una API propia en PHP. No se copiaron las conexiones de SITRA, su información de demostración ni el archivo de trabajo Excel del repositorio.
-
-**Los módulos avanzados pendientes se detallan en `docs/ALCANCE_Y_LIMITACIONES.md`.** En especial: IA externa, cálculo salarial automático, contabilidad de doble partida, facturación fiscal, certificados QR, boletines oficiales PDF, cuestionarios autocorregidos y sincronización de datos offline aún no están implementados. Los recibos sí se publican y gestionan a partir de PDF cargados por administración.
-
-## Instalación rápida
-
-1. Descomprimí el paquete en tu PC y leé `docs/INSTALAR_HOSTINGER.html` o `.md`.
-2. Creá una base MySQL vacía y exclusiva para SENUBIA en hPanel.
-3. Usá un dominio/subdominio con HTTPS. En Hostinger seleccioná PHP 8.2 o superior y activá PDO MySQL, cURL, OpenSSL y Fileinfo.
-4. Copiá **el contenido de `public/`** dentro del directorio público del sitio, habitualmente `public_html/`.
-5. Copiá `app/`, `database/` y `storage/` al directorio padre de `public_html/`. Deben quedar como carpetas hermanas. Los datos privados no deben ser públicos.
-6. Abrí `https://tu-dominio/install/`. El asistente comprobará requisitos y pedirá la clave privada que viene en `storage/setup.key`, las credenciales de MySQL, la URL definitiva y tus datos de SuperAdmin.
-7. Finalizá el asistente. El instalador genera la configuración, crea las tablas y se bloquea.
-8. Iniciá sesión, creá las instituciones, configurá los precios de los planes y asigná una suscripción inicial.
-9. Seleccioná cada institución y creá a su administrador desde Usuarios y roles.
-10. Configurá tus cuentas para suscripciones y, por separado, las cuentas de cada institución para sus alumnos.
-
-**No subas el ZIP entero a una carpeta pública ni dejes el ZIP descargable en el servidor.** Usá solamente la distribución de carpetas anterior. Retirá `public_html/install/` después de instalar y guardá una copia privada de `storage/config.php`, la base y los documentos.
+Dashboards por perfil, Roles y Perfiles, bandeja de Notificaciones, Auditoría filtrada, lateral contraído solo con iconos y Estadísticas PWA de SuperAdmin con actualización cada 10 segundos. El ZIP de distribución contiene el patch compatible con 0.2.0 dentro de `actualizaciones/`.
 
 ## Planes incluidos
 

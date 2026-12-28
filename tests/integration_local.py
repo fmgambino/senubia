@@ -137,12 +137,127 @@ try:
  arc=c.api('migration',{'source':'GENUBE-TEST','kind':'archive','separator':';','csv':'id;importe;detalle\nH-1;120.00;Historical payment\n','mapping':{'external_id':'id'},'preview':False});assert arc['committed'] and arc['archived']==1
  originals=c.api('migration_export',run_id=arc['run_id']);assert originals['rows'][0]['original_data']['detalle']=='Historical payment'
  print('PASS migration preview rollback, commit, repeat prevention, atomic error rollback and original archive',flush=True)
+ # Paridad de módulos y configuración.
+ assert 'record' not in admin.session()['modules']
+ c.api('list',kind='record',expect=400)
+ c.api('save',{'kind':'record','data':{'concept':'Forbidden'}},expect=400)
+ c.api('settings',{'title':'Institution A','subtitle':'Educación','chatEnabled':True,'registration':True})
+ c.api('profile',{'name':'Admin A','cargo':'Administración','oficina':'Secretaría'})
+ assert c.api('profile')['oficina']=='Secretaría'
+ c.api('permissions',{'permissions':{'teacher':{'grade':{'read':False,'write':False}}}})
+ t.api('save',{'kind':'grade','data':{'course_id':str(course),'student_id':str(sid),'period':'1','concept':'Blocked','grade':'10','published':True}},expect=403)
+ c.api('permissions',{'permissions':{}})
+ stranger=Client();stranger.session();stranger.api('register',{'name':'Pending User','email':'pending@example.test','password':'TestPassword123!','portal':'institution-a','accepted':True})
+ pending=stranger.login('pending@example.test','TestPassword123!');assert pending['pending']
+ stranger.api('list',kind='student',expect=403)
+ pending_id=pending['user']['id'];c.api('membership_status',{'user_id':pending_id,'status':'active'})
+ assert not stranger.session()['pending'];assert stranger.api('list',kind='student')==[]
+ print('PASS profile, restricted permissions, signup with pending approval and activation',flush=True)
+ # Chat entre miembros, con aislamiento y adjunto.
+ thread=c.api('chat_create',{'title':'Academic team','members':[teacher]})['id']
+ attached=c.upload('chat');message=c.api('chat_send',{'thread_id':thread,'body':'Hola equipo 😊','file_id':attached})['id']
+ assert t.api('chat_messages',thread_id=thread)['messages'][0]['body']=='Hola equipo 😊'
+ parent.api('chat_messages',thread_id=thread,expect=404)
+ t.api('chat_read',{'thread_id':thread})
+ members=c.api('chat_messages',thread_id=thread)['members'];assert any(int(m['user_id'])==teacher and int(m['last_read'])>=message for m in members)
+ code,_=t.req('file.php?id='+str(attached),raw=True);assert code==200
+ c.api('notice_send',{'title':'Private notice','body':'Only teacher','all':False,'recipients':[teacher]})
+ assert any(x['data']['title']=='Private notice' for x in t.api('list',kind='notice'))
+ assert not any(x['data']['title']=='Private notice' for x in parent.api('list',kind='notice'))
+ snapshot=c.api('backup');assert 'users' in snapshot and 'password_hash' not in json.dumps(snapshot)
+ print('PASS private/group chat, read receipts, attachment ACL, targeted notifications and safe snapshot',flush=True)
+ # Integraciones no exponen secretos. No se envía correo ni se llama a proveedores reales.
+ admin.api('integrations',{'google_client_id':'synthetic-client','google_client_secret':'synthetic-secret'})
+ public=admin.api('integrations');assert public['has_google_client_secret'] and 'synthetic-secret' not in json.dumps(public)
+ code,h=admin.req('oauth.php?code=bad&state=invalid',raw=True);assert code==200 # urllib sigue la redirección segura al login
+ c.api('assistant_ask',{'question':'Hola','consent':True},expect=400)
+ stranger.api('recover',{'email':'nobody@example.test'})
+ print('PASS private integration credentials, invalid OAuth state rejection and disabled AI enforcement',flush=True)
+ # Aplicar un parche real y volver a la versión previa, sin cambiar configuración.
+ import io,hashlib,zipfile
+ def patch_zip(version='0.2.2',bad=False,traversal=False):
+  name='../storage/config.php' if traversal else 'public/assets/update-probe.txt';data=b'SENUBIA updater test';m={'version':version,'from_versions':['0.2.1'],'description':'Functional update test','modules':['Configuraciones'],'files':{name:('0'*64 if bad else hashlib.sha256(data).hexdigest())}};stream=io.BytesIO()
+  with zipfile.ZipFile(stream,'w') as z:z.writestr('patch.json',json.dumps(m));z.writestr(name,data)
+  return stream.getvalue()
+ def preview_patch(client,content,expect=200):
+  boundary='patch'+secrets.token_hex(8);payload=f'--{boundary}\r\nContent-Disposition: form-data; name="patch"; filename="patch.zip"\r\nContent-Type: application/zip\r\n\r\n'.encode()+content+f'\r\n--{boundary}--\r\n'.encode();code,b=client.req('api.php?action=patch_preview',payload,{'Content-Type':'multipart/form-data; boundary='+boundary});assert code==expect,(code,b);return b
+ c.api('updates_status',expect=403)
+ preview_patch(admin,patch_zip(bad=True),400);preview_patch(admin,patch_zip(traversal=True),400)
+ patch=preview_patch(admin,patch_zip());assert patch['base_version']=='0.2.1'
+ config_bytes=(WORK/'app/storage/config.php').read_bytes()
+ admin.api('patch_apply',{'id':patch['id'],'password':'WrongPassword'},expect=403)
+ applied=admin.api('patch_apply',{'id':patch['id'],'password':'TestPassword123!'});assert applied['version']=='0.2.2'
+ assert (WORK/'app/public/assets/update-probe.txt').read_bytes()==b'SENUBIA updater test'
+ admin.api('patch_apply',{'id':patch['id'],'password':'TestPassword123!'},expect=400)
+ admin.api('patch_rollback',{'password':'TestPassword123!'})
+ assert admin.api('updates_status')['version']=='0.2.1'
+ assert not (WORK/'app/public/assets/update-probe.txt').exists()
+ assert (WORK/'app/storage/config.php').read_bytes()==config_bytes
+ (WORK/'ui-update.zip').write_bytes(patch_zip())
+ print('PASS updater rejects non-SuperAdmin, bad hashes, traversal, wrong password and repeat; applies and rolls back with config preserved',flush=True)
+ # Módulos de espacio personal y observabilidad 0.2.1.
+ assert t.api('workspace')['profile']=='teacher'
+ assert t.api('workspace',role='admin')['profile']=='teacher'
+ assert c.api('workspace')['profile']=='admin'
+ for ro in ['director','secretary','accountant','hr','preceptor','staff']:
+  email=ro+'-dashboard@example.test';makeuser(email,[ro]);cc=Client();cc.login(email,'TestPassword123!');assert cc.api('workspace')['profile']==ro
+ assert parent.api('workspace')['profile']=='guardian'
+ assert student.api('workspace')['profile']=='student'
+ root_global=Client();root_global.login('root@example.test','TestPassword123!')
+ assert root_global.api('workspace')['profile']=='superadmin'
+ assert len(root_global.api('directory',scope='global'))>=10
+ c.api('directory',scope='global') # Permanece limitado a su institución.
+ t.api('directory',scope='global',expect=403)
+ t.api('audit_query',expect=403)
+ scoped=c.api('audit_query',tenant_id=tb);assert all(int(a['tenant_id'])==ta for a in scoped['rows'])
+ total=root_global.api('audit_query');assert total['total']>=scoped['total']
+ assert root_global.api('audit_query',q='NONEXISTENT-EVENT')['total']==0
+ root_global.api('platform_notice',{'title':'Aviso global','body':'Mensaje de plataforma'})
+ assert any(n['title']=='Aviso global' for n in t.api('notifications'))
+ root_global.api('platform_notice',{'title':'Solo Institution B','body':'Mensaje aislado','tenant_id':tb})
+ assert not any(n['title']=='Solo Institution B' for n in c.api('notifications'))
+ notifications=t.api('notifications');unread=next(n for n in notifications if n['title']=='Aviso global')
+ t.api('notifications',{'keys':[unread['key']]});assert next(n for n in t.api('notifications') if n['key']==unread['key'])['read']
+ assert not next(n for n in c.api('notifications') if n['key']==unread['key'])['read']
+ c.api('statistics',expect=403);t.api('statistics',expect=403)
+ root_global.api('visit',{'page':'statistics','source':'https://example.org/private?email=secret'})
+ stat=root_global.api('statistics',days=7);assert stat['views']>=1 and stat['active']>=1
+ assert any(x['label']=='example.org' for x in stat['groups']['source'])
+ assert 'email=secret' not in json.dumps(stat) and stat['health']['database']=='Conectada'
+ assert stat['health']['storage']['files']>0 and stat['health']['database_bytes']>0
+ before=stat['views'];root_global.api('visit',{'page':'statistics','heartbeat':True});assert root_global.api('statistics')['views']==before
+ print('PASS dashboards for every role, scoped role directory, filtered audit, global/scoped notices with personal reading and private realtime statistics',flush=True)
  # Browser runs in the same network namespace as the test servers.
  env['SENUBIA_TEST_OUTPUT']=str(WORK)
  result=subprocess.run(['node',str(ROOT/'tests/browser.cjs')],env=env,text=True,capture_output=True)
  print(result.stdout,flush=True)
  if result.returncode:raise RuntimeError(result.stderr)
- (WORK/'results.json').write_text(json.dumps({'status':'passed','date':today,'database':'MariaDB 11.8.9','php':'8.4.29','checks':['installer','installer_lock','plans','tenant_isolation','roles','course_scope','assignment_submission','grading','salary_privacy','salary_review_history','notifications','file_access','attendance_mapping','attendance_duplicates','bank_scope','transfer_review','subscription_renewal','student_quota','revision_conflict','subscription_expiry','csrf','webhook_rejection','browser_desktop','browser_mobile','pwa']},indent=2))
+ (WORK/'results.json').write_text(json.dumps({'status':'passed','date':today,'database':'MariaDB 11.8.9','php':'8.2.32','checks':['installer','installer_lock','plans','tenant_isolation','roles','course_scope','assignment_submission','grading','salary_privacy','salary_review_history','notifications','file_access','attendance_mapping','attendance_duplicates','bank_scope','transfer_review','subscription_renewal','student_quota','revision_conflict','subscription_expiry','csrf','webhook_rejection','browser_desktop','browser_mobile','pwa']},indent=2))
+ # Paquete real: actualización desde la distribución 0.2.0 previamente entregada.
+ old_archive=ROOT.parent/'SENUBIA_v0.2.0_Actualizacion_UI_SITRA.zip'
+ real_patch=ROOT.parent/'_release/SENUBIA_Patch_0.2.0_a_0.2.1.zip'
+ if old_archive.exists() and real_patch.exists():
+  original_students=c.api('list',kind='student');original_config=(WORK/'app/storage/config.php').read_bytes()
+  for extra in ['app/routes/workspace.php','app/visits.php','app/notifications.php','public/assets/workspace.js','database/migrations/021.sql']:
+   (WORK/'app'/extra).unlink(missing_ok=True)
+  with zipfile.ZipFile(old_archive) as old:
+   for name in old.namelist():
+    if name.startswith(('app/','public/','database/migrations/')) or name in ('index.php','.htaccess','version.json'):
+     target=WORK/'app'/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(old.read(name))
+  (WORK/'app/storage/schema-021.lock').unlink(missing_ok=True)
+  subprocess.run([RUNTIME+'/bin/mariadb','--no-defaults','--host=127.0.0.1','--port=3307','--user=root','senubia_test','-e','DROP TABLE snb_visits; DROP TABLE snb_notification_reads; DROP TABLE snb_notifications;'],env=env,stdout=log,stderr=log,check=True)
+  assert root_global.api('updates_status')['version']=='0.2.0'
+  real=preview_patch(root_global,real_patch.read_bytes());assert real['manifest']['version']=='0.2.1'
+  root_global.api('patch_apply',{'id':real['id'],'password':'TestPassword123!'})
+  assert root_global.api('updates_status')['version']=='0.2.1'
+  assert root_global.api('workspace')['profile']=='superadmin'
+  assert c.api('list',kind='student')==original_students
+  assert (WORK/'app/storage/config.php').read_bytes()==original_config
+  assert root_global.api('statistics')['health']['database']=='Conectada'
+  root_global.api('patch_rollback',{'password':'TestPassword123!'})
+  assert root_global.api('updates_status')['version']=='0.2.0'
+  assert c.api('list',kind='student')==original_students
+  print('PASS actual release patch 0.2.0 to 0.2.1, additive migration and rollback preserving existing students and config',flush=True)
  print('ALL CHECKS PASSED',flush=True)
 except Exception:
  print(LOG.read_text()[-2000:],flush=True)

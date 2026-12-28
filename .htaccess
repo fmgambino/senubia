@@ -2,6 +2,6 @@ DirectoryIndex index.php
 # Si se sube accidentalmente el paquete entero, protege sus carpetas privadas.
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteRule ^(app|database|storage|tests|docs|\.git)(/|$) - [F,L]
+RewriteRule ^(app|database|storage|tests|tools|docs|\.git)(/|$) - [F,L]
 </IfModule>
 Options -Indexes

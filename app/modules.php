@@ -168,19 +168,6 @@ return [
             "status" => "Estado|select:Pendiente,Pagado",
         ],
     ],
-    "record" => [
-        "title" => "Registros administrativos",
-        "roles" => ["admin", "accountant", "secretary"],
-        "fields" => [
-            "file_number" => "Expediente|required",
-            "date" => "Fecha|date|required",
-            "concept" => "Concepto|required",
-            "amount" => "Importe ARS|money",
-            "office" => "Oficina",
-            "status" =>
-                "Estado|select:Pendiente,Revisado,Aprobado,Devuelto,Rechazado",
-        ],
-    ],
     "staff" => [
         "title" => "Legajos del personal",
         "roles" => ["admin", "hr"],
@@ -279,4 +266,7 @@ return [
             "url" => "Enlace|url",
         ],
     ],
+    "inventory" => ["title"=>"Inventario institucional", "roles"=>["admin","secretary"], "fields"=>["name"=>"Bien|required","code"=>"Código patrimonial|required","location"=>"Ubicación","status"=>"Estado|select:Operativo,Reparación,Baja","notes"=>"Observaciones|text"]],
+    "maintenance" => ["title"=>"Mantenimiento y soporte", "roles"=>["admin","secretary"], "fields"=>["name"=>"Solicitud|required","date"=>"Fecha|date|required","location"=>"Sector","status"=>"Estado|select:Pendiente,En curso,Resuelto","notes"=>"Detalle|text"]],
+    "institution_document" => ["title"=>"Documentación institucional", "roles"=>["admin","secretary","director"], "fields"=>["name"=>"Título|required","date"=>"Fecha|date","file_id"=>"Documento|file","notes"=>"Descripción|text"]],
 ];

@@ -1,1 +1,4 @@
-Leé LEEME_PRIMERO.txt de esta revisión antes de actualizar o instalar.
+SENUBIA 0.2.3 — desde 0.2.2
+Respaldar MySQL, configuración y storage. Cargar el ZIP interno desde Configuraciones > Actualizaciones. No sobrescribir storage de producción.
+SuperAdmin: Roles y Permisos > elegir institución > Editar permisos o Asignar roles. Desde Instituciones o Roles y Permisos, pulsar Crear / abrir DEMO. La creación es explícita, no duplica datos al repetir, usa cuentas ficticias sin contraseñas conocidas y no requiere CUE real. Acceso por SuperAdmin en el dominio principal, sin subdominio. No se generan pagos reales ni suscripciones comerciales demo. Recibos PDF, archivos, chat e integraciones no tienen datos de ejemplo. Los permisos siguen restringidos a las capacidades base del rol y el administrador conserva acceso de recuperación.
+Pruebas: sintaxis PHP y JS y ZIP. No se ejecutó MySQL, navegador ni Hostinger. Probar en staging antes de producción.

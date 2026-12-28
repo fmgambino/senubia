@@ -4,6 +4,9 @@ if (!file_exists(__DIR__ . "/../storage/installed.lock")) {
     exit();
 }
 require __DIR__ . "/../app/bootstrap.php";
+require ROOT . "/app/extension.php";
+extension_schema();
+try{record_visit('acceso',(string)($_SERVER['HTTP_REFERER']??''));}catch(Throwable $e){error_log('SENUBIA: visita no registrada');}
 $portal = host_slug() ?: trim((string) ($_GET["institution"] ?? ""));
 if ($portal !== "" && !preg_match('/^[a-z0-9][a-z0-9-]{2,79}$/', $portal)) {
     $portal = "";
@@ -14,7 +17,7 @@ $base = public_base();
     $base,
     ENT_QUOTES,
     "UTF-8",
-) ?>"><title>SENUBIA · Gestión Educativa</title><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./assets/sitra.css"><link rel="stylesheet" href="./assets/senubia.css"><script src="./pwa.js" defer></script><script src="./assets/app.js" defer></script></head>
+) ?>"><title>SENUBIA · Gestión Educativa</title><link rel="manifest" href="./manifest.php"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./assets/sitra.css"><link rel="stylesheet" href="./assets/senubia.css?v=<?=urlencode(app_version())?>"><script src="./pwa.js" defer></script><script src="./assets/app.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/parity.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/workspace.js?v=<?=urlencode(app_version())?>" defer></script></head>
 <body data-portal="<?= htmlspecialchars(
     $portal,
     ENT_QUOTES,

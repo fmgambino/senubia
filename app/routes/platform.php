@@ -70,7 +70,7 @@ if ($action === "tenants") {
     if ($method === "GET") {
         reply(
             sql(
-                "SELECT t.*,s.plan_id,s.starts_on,s.ends_on,s.status,p.name AS plan_name,p.max_students FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id=t.id LEFT JOIN plans p ON p.id=s.plan_id ORDER BY t.id DESC",
+                "SELECT t.*,c.cue,c.contact,c.evidence,s.plan_id,s.starts_on,s.ends_on,s.status,p.name AS plan_name,p.max_students FROM tenants t LEFT JOIN snb_cue_claims c ON c.tenant_id=t.id LEFT JOIN subscriptions s ON s.tenant_id=t.id LEFT JOIN plans p ON p.id=s.plan_id ORDER BY t.id DESC",
             )->fetchAll(),
         );
     }
@@ -102,15 +102,19 @@ if ($action === "tenants") {
     }
     $id = (int) ($b["id"] ?? 0);
     if ($id) {
+        $claim=sql('SELECT * FROM snb_cue_claims WHERE tenant_id=?',[$id])->fetch();
+        if($claim && !empty($b['active']) && empty($b['verified']))fail('Confirmá la representación institucional antes de activar.');
+        db()->beginTransaction();try{
         sql("UPDATE tenants SET name=?,slug=?,active=? WHERE id=?", [
             $name,
             $slug,
             !empty($b["active"]) ? 1 : 0,
             $id,
         ]);
+        if($claim && !empty($b['active']))sql('UPDATE users SET active=1 WHERE email=? AND id IN (SELECT user_id FROM memberships WHERE tenant_id=?)',[$claim['contact'],$id]);
+        db()->commit();}catch(Throwable $e){db()->rollBack();throw $e;}
     } else {
-        sql("INSERT INTO tenants(name,slug) VALUES(?,?)", [$name, $slug]);
-        $id = (int) db()->lastInsertId();
+        fail('Las nuevas instituciones deben solicitar el alta mediante CUE.');
     }
     audit("tenant.saved", ["id" => $id], 0);
     reply(["id" => $id]);
@@ -119,10 +123,11 @@ if ($action === "assign_subscription" && $method === "POST") {
     super();
     $b = input();
     $t = (int) ($b["tenant_id"] ?? 0);
+    if(!empty(setting("demo:".$t)["created"]))fail("La institución DEMO no admite suscripciones comerciales.");
     $p = sql("SELECT * FROM plans WHERE id=?", [
         (int) ($b["plan_id"] ?? 0),
     ])->fetch();
-    if (!$p || !sql("SELECT id FROM tenants WHERE id=?", [$t])->fetch()) {
+    if (!$p || !sql("SELECT id FROM tenants WHERE id=? AND active=1", [$t])->fetch()) {
         fail("Institución o plan inválido.");
     }
     foreach (["starts_on", "ends_on"] as $f) {

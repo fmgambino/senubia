@@ -1,9 +1,11 @@
-const CACHE = "senubia-static-v0.1.2";
+const CACHE = "senubia-static-v0.2.3";
 const STATIC = [
   "./offline.html",
   "./assets/sitra.css",
   "./assets/senubia.css",
   "./assets/app.js",
+  "./assets/parity.js",
+  "./assets/workspace.js",
   "./pwa.js",
   "./icon.svg",
   "./icon-192.png",

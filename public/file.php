@@ -4,6 +4,10 @@ require __DIR__ . "/../app/bootstrap.php";
 if (!file_exists(ROOT . "/storage/installed.lock")) {
     fail("Instalación pendiente.", 503);
 }
+require ROOT . "/app/extension.php";
+$action="file";$method=$_SERVER["REQUEST_METHOD"];
+require ROOT . "/app/auth_extra.php";
+extension_schema();
 user();
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     csrf();
@@ -11,14 +15,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     if (
         !in_array(
             $purpose,
-            ["logo", "material", "proof", "payslip", "submission", "review"],
+            ["logo", "material", "proof", "payslip", "submission", "review", "profile", "chat"],
             true,
         )
     ) {
         fail("Tipo de adjunto inválido.");
     }
     $tenant =
-        $purpose === "logo" && ($_POST["scope"] ?? "") === "platform"
+        in_array($purpose,["logo","profile"],true) && (($_POST["scope"] ?? "") === "platform" || empty($_SESSION["tenant_id"]))
             ? 0
             : tid();
     if ($tenant === 0) {
@@ -52,11 +56,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         "image/jpeg" => "jpg",
         "image/webp" => "webp",
         "text/plain" => "txt",
+        "application/zip" => "zip",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => "docx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx",
     ];
     if (!isset($types[$mime])) {
         fail("Formatos permitidos: PDF, PNG, JPG, WEBP y TXT.");
     }
-    if ($purpose === "logo" && !str_starts_with($mime, "image/")) {
+    if (in_array($purpose,["logo","profile"],true) && !str_starts_with($mime, "image/")) {
         fail("El logo debe ser una imagen PNG, JPG o WEBP.");
     }
     if ($purpose === "payslip" && $mime !== "application/pdf") {
@@ -90,6 +97,9 @@ $allowed =
     (bool) user()["superadmin"] || (int) $f["user_id"] === (int) user()["id"];
 if (!$allowed) {
     $t = tid();
+    if($f['purpose']==='profile'&&(int)$f['tenant_id']===$t)$allowed=true;
+    if($f['purpose']==='logo'&&in_array((int)$f['tenant_id'],[0,$t],true))$allowed=true;
+    if(!$allowed&&sql('SELECT 1 FROM snb_messages x JOIN snb_threads t ON t.id=x.thread_id JOIN snb_chat_members m ON m.thread_id=t.id WHERE x.file_id=? AND t.tenant_id=? AND m.user_id=?',[$f['id'],$t,user()['id']])->fetch())$allowed=true;
     if ((int) $f["tenant_id"] === $t) {
         foreach (
             sql("SELECT * FROM resources WHERE tenant_id=?", [$t])->fetchAll()
@@ -117,7 +127,7 @@ if (!$allowed) {
                         has(["admin", "accountant"])));
         }
     }
-    if ($f["purpose"] === "logo") {
+    if (!$allowed && $f["purpose"] === "logo") {
         $allowed = (bool) sql(
             "SELECT id FROM bank_accounts WHERE logo_file_id=? AND active=1 AND owner_id IN (0,?)",
             [$f["id"], $t],
@@ -132,7 +142,7 @@ if (!is_file($path)) {
     fail("Archivo no disponible.", 404);
 }
 header("Content-Type: " . $f["mime"]);
-$inline = str_starts_with($f["mime"], "image/") && $f["purpose"] === "logo";
+$inline = str_starts_with($f["mime"], "image/") && in_array($f["purpose"],["logo","profile"],true);
 header(
     "Content-Disposition: " .
         ($inline ? "inline" : "attachment") .

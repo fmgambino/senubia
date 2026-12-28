@@ -12,6 +12,7 @@ if ($action === "portal" && $method === "GET") {
     if (!$portal) {
         fail("Institución no encontrada.", 404);
     }
+    $portal["settings"]=public_settings((int)$portal["id"]);
     reply($portal);
 }
 if ($action === "session") {
@@ -29,7 +30,7 @@ if ($action === "session") {
                 "SELECT t.id,t.name,t.slug,t.active FROM tenants t JOIN memberships m ON m.tenant_id=t.id WHERE m.user_id=?",
                 [user()["id"]],
             )->fetchAll();
-        if (!empty($_SESSION["tenant_id"])) {
+        if (!empty($_SESSION["tenant_id"])&&!membership_pending((int)$_SESSION["tenant_id"],(int)$u["id"])) {
             $r = roles();
         }
     }
@@ -42,7 +43,13 @@ if ($action === "session") {
         "role_names" => ROLES,
         "modules" => modules(),
         "platform_url" => config()["base_url"],
-        "version" => "0.1.2-pilot",
+        "version" => app_version(),
+        "settings" => public_settings((int)($_SESSION["tenant_id"]??0)),
+        "pending" => $u&&!empty($_SESSION["tenant_id"])?membership_pending((int)$_SESSION["tenant_id"],(int)$u["id"]):false,
+        "profile" => $u?setting('user:'.$u['id']):null,
+        "oauth_message" => $_SESSION['oauth_message']??'',
+        "google_enabled" => !empty(integration_settings()['google_client_id'])&&!empty(integration_settings()['google_client_secret']),
+        "permissions" => $u&&!empty($_SESSION['tenant_id'])?setting('permissions:'.$_SESSION['tenant_id']):[],
     ]);
 }
 if ($action === "login" && $method === "POST") {
@@ -100,7 +107,11 @@ if ($action === "login" && $method === "POST") {
         "uid" => (int) $u["id"],
         "csrf" => bin2hex(random_bytes(32)),
         "last_seen" => time(),
+        "issued_at" => time(),
+        "auth_epoch" => setting("session-revoked:".$u["id"])["epoch"]??"",
+        "session_seconds" => !empty($b["trusted"])?28800:7200,
     ];
+    if(!empty($b['trusted'])){ $params=session_get_cookie_params();setcookie(session_name(),session_id(),['expires'=>time()+28800,'path'=>$params['path'],'secure'=>$params['secure'],'httponly'=>true,'samesite'=>'Lax']);}
     $t = sql("SELECT tenant_id FROM memberships WHERE user_id=? LIMIT 1", [
         $u["id"],
     ])->fetchColumn();
@@ -208,6 +219,7 @@ if ($action === "password" && $method === "POST") {
         user()["id"],
     ]);
     session_regenerate_id(true);
+    $epoch=bin2hex(random_bytes(16));put_setting("session-revoked:".user()["id"],["at"=>time(),"epoch"=>$epoch]);$_SESSION["auth_epoch"]=$epoch;
     audit("auth.password");
     reply(["ok" => true]);
 }

@@ -140,6 +140,7 @@ if ($action === "payments") {
     $resource = null;
     $snapshot = null;
     $own = tid();
+    if(!empty(setting("demo:".$own)["created"]))fail("Los cobros reales están deshabilitados en la institución DEMO.",403);
     if ($purpose === "subscription") {
         permit(["admin", "accountant"]);
         $plan = sql("SELECT * FROM plans WHERE id=? AND enabled=1", [

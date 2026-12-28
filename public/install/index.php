@@ -14,6 +14,7 @@ $requirements = [
     "PDO MySQL" => extension_loaded("pdo_mysql"),
     "OpenSSL" => extension_loaded("openssl"),
     "cURL" => extension_loaded("curl"),
+    "ZIP (actualizaciones)" => extension_loaded("zip"),
     "Fileinfo" => extension_loaded("fileinfo"),
     "Sesiones" => extension_loaded("session"),
     "Carpeta storage escribible" => is_writable(ROOT . "/storage"),

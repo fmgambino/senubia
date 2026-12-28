@@ -206,6 +206,7 @@ if ($action === "delete" && $method === "POST") {
     writable();
     $b = input();
     $r = resource((int) ($b["id"] ?? 0));
+    if(!isset(modules()[$r["kind"]]))fail("Este módulo no está disponible.",410);
     permit(["admin"]);
     if (
         in_array(

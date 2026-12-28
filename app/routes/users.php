@@ -4,12 +4,7 @@ if ($action === "users") {
     tid();
     if ($method === "GET") {
         if (has(["admin", "hr", "accountant", "secretary", "director"])) {
-            reply(
-                sql(
-                    "SELECT u.id,u.name,u.email,u.active,m.roles FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? ORDER BY u.name",
-                    [tid()],
-                )->fetchAll(),
-            );
+            $rows=sql("SELECT u.id,u.name,u.email,u.active,m.roles FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? ORDER BY u.name",[tid()])->fetchAll();foreach($rows as &$row)$row['membership_status']=setting('membership:'.tid().':'.$row['id'])['status']??'active';reply($rows);
         }
         reply(
             sql(

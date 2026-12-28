@@ -122,7 +122,7 @@ function institutionUrl(slug) {
 const tenant = () =>
   state.tenants.find((t) => Number(t.id) === Number(state.tenant_id));
 function canWrite(kind) {
-  return has(...state.modules[kind].roles);
+  return state.user.superadmin || has("admin") || state.roles.some(r=>state.modules[kind].roles.includes(r) && state.permissions?.[r]?.[kind]?.write!==false && state.permissions?.[r]?.[kind]?.read!==false);
 }
 function showModal(title, html, save = null, label = "Guardar") {
   modalSave = save;
@@ -176,6 +176,7 @@ function roleNames() {
   return state.roles.map((r) => state.role_names[r] || r).join(", ");
 }
 const groups = [
+  ["Gestión institucional", [["inventory","Inventario institucional"],["maintenance","Mantenimiento y soporte"],["institution_document","Documentación institucional"]]],
   [
     "Gestión educativa",
     [
@@ -204,7 +205,6 @@ const groups = [
     [
       ["fee", "Cuotas"],
       ["expense", "Gastos y proveedores"],
-      ["record", "Registros"],
       ["payments", "Pagos"],
       ["billing", "Mi suscripción"],
       ["paymentconfig", "Medios de cobro"],
@@ -232,9 +232,12 @@ const groups = [
   ],
 ];
 function visible(k) {
+  if(k==="record"||k==="records")return false;
   if (state.user.superadmin) return true;
+  if(state.modules[k]&&state.permissions&&!has("admin")){const enabled=state.roles.some(r=>!state.permissions[r]?.[k]||state.permissions[r][k].read);if(!enabled)return false;}
   const r = state.roles;
   const map = {
+    inventory:["admin","secretary"],maintenance:["admin","secretary"],institution_document:["admin","secretary","director"],
     student: [
       "admin",
       "director",
@@ -297,7 +300,6 @@ function visible(k) {
     question: ["admin", "teacher", "director"],
     fee: ["admin", "accountant", "guardian", "student"],
     expense: ["admin", "accountant"],
-    record: ["admin", "accountant", "secretary"],
     payments: ["admin", "accountant", "guardian", "student"],
     billing: ["admin", "accountant", "director"],
     paymentconfig: ["admin", "accountant"],
@@ -318,6 +320,7 @@ function visible(k) {
     users: ["admin", "hr", "accountant", "secretary", "director"],
     audit: ["admin", "director"],
     migration: ["admin"],
+    settings:["admin"],integrations:["admin"],shield:["admin"],chat:["admin","director","secretary","teacher","preceptor","student","guardian","staff","hr","accountant"],
   };
   return (
     (map[k] || []).some((x) => r.includes(x)) ||
@@ -328,19 +331,23 @@ async function boot() {
   state = await api("session");
   if (PORTAL_SLUG) {
     portalInfo = await api("portal", null, { slug: PORTAL_SLUG });
+    if(portalInfo.settings)state.settings=portalInfo.settings;
     if (state.user && Number(state.tenant_id) !== Number(portalInfo.id)) {
       await api("select_tenant", { id: portalInfo.id });
       state = await api("session");
     }
   }
   if (!state.user) return login();
-  if (!state.tenant_id && state.tenants.length) {
+  if(state.pending)return pendingScreen();
+  if (!state.tenant_id && state.tenants.length && !state.user.superadmin) {
     await api("select_tenant", { id: state.tenants[0].id });
     state = await api("session");
   }
   renderShell();
-  await go(state.user.superadmin && !state.tenant_id ? "institutions" : "home");
+  await go("home");
   window.SENUBIA_PWA?.offer();
+  mountParityTools();
+  const resetToken=new URLSearchParams(location.search).get("reset");if(resetToken)passwordReset(resetToken);
   const p = new URLSearchParams(location.search);
   if (p.get("payment") && state.tenant_id) {
     const mp = p.get("payment_id") || p.get("collection_id");
@@ -447,10 +454,18 @@ async function go(k) {
   if (
     !state.tenant_id &&
     ![
+      "home",
+      "statistics",
+      "audit",
+      "notice",
+      "shield",
+      "users",
       "institutions",
       "plans",
       "platformpayments",
       "platformconfig",
+      "settings",
+      "integrations",
       "profile",
     ].includes(k)
   ) {
@@ -466,7 +481,7 @@ async function go(k) {
     .forEach((b) => b.classList.toggle("active", b.dataset.arg === k));
   $("#content").innerHTML = '<section class="panel">Cargando…</section>';
   try {
-    if (state.modules[k]) await resourcePage(k);
+    if (state.modules[k] && k!=="notice") await resourcePage(k);
     else
       await (
         {
@@ -481,6 +496,7 @@ async function go(k) {
           users: usersPage,
           audit: auditPage,
           migration: migrationPage,
+          settings:systemPage,integrations:integrationsPage,shield:rolesPage,chat:chatPage,statistics:statisticsPage,notice:notificationsPage,
           profile: profilePage,
         }[k] || dashboard
       )();
@@ -511,7 +527,7 @@ async function dashboard() {
       )
       .join(
         "",
-      )}</div><div class="grid2"><section class="panel"><h2>Tu espacio de trabajo</h2><p>Accedé a los módulos habilitados desde el menú. Cada institución utiliza sus propios usuarios y medios de cobro.</p><p>${esc(roleNames())}</p>${button("Mi perfil", "go", "profile")}${visible("lesson") ? button("Aula Virtual", "go", "lesson") : ""}</section><section class="panel"><h2>Suscripción y capacidad</h2>${d.subscription ? `<p><strong>${esc(d.subscription.name)}</strong></p><p>${d.students_active ?? "—"} / ${d.subscription.max_students ?? "Sin límite"} alumnos activos</p><p>Vigente hasta ${esc(d.subscription.ends_on)} · ${esc(d.subscription.status)}</p>${d.subscription.max_students ? `<progress value="${d.students_active || 0}" max="${d.subscription.max_students}"></progress>` : ""}` : "<p>Sin suscripción asignada o sin permiso para consultar sus detalles.</p>"}${has("admin", "accountant") ? button("Administrar suscripción", "go", "billing") : ""}</section></div><section class="panel"><h2>Asistente con IA</h2><p class="page-note">La conexión con proveedores de IA se incorporará en una versión posterior. Esta entrega no envía datos institucionales a modelos externos.</p></section>`;
+      )}</div><div class="grid2"><section class="panel"><h2>Tu espacio de trabajo</h2><p>Accedé a los módulos habilitados desde el menú. Cada institución utiliza sus propios usuarios y medios de cobro.</p><p>${esc(roleNames())}</p>${button("Mi perfil", "go", "profile")}${visible("lesson") ? button("Aula Virtual", "go", "lesson") : ""}</section><section class="panel"><h2>Suscripción y capacidad</h2>${d.subscription ? `<p><strong>${esc(d.subscription.name)}</strong></p><p>${d.students_active ?? "—"} / ${d.subscription.max_students ?? "Sin límite"} alumnos activos</p><p>Vigente hasta ${esc(d.subscription.ends_on)} · ${esc(d.subscription.status)}</p>${d.subscription.max_students ? `<progress value="${d.students_active || 0}" max="${d.subscription.max_students}"></progress>` : ""}` : "<p>Sin suscripción asignada o sin permiso para consultar sus detalles.</p>"}${has("admin", "accountant") ? button("Administrar suscripción", "go", "billing") : ""}</section></div><section class="panel"><h2>Asistente con IA</h2><p class="page-note">Abrí Calculín para acceder a la ayuda contextual y al recorrido guiado. La IA externa requiere habilitación y credenciales configuradas por el SuperAdmin.</p></section>`;
 }
 async function loadReferences(kind) {
   reference = {};
@@ -561,7 +577,7 @@ async function resourcePage(kind) {
     );
   if (kind === "payslip")
     extra +=
-      '<p class="page-note">Los empleados ven únicamente sus recibos publicados. La conformidad queda registrada como constancia interna. Las liquidaciones se cargan desde PDF; el motor salarial automático está pendiente de validación contable.</p>';
+      '<p class="page-note">Los empleados ven únicamente sus recibos publicados. La conformidad queda registrada como constancia interna. Las liquidaciones se cargan desde PDF; los cálculos salariales deben validarse con el responsable contable.</p>';
   if (kind === "clock")
     extra +=
       '<p class="page-note">Plantillas de importación CSV o TXT delimitado. La conexión automática por API o conector local y la importación XLSX no están incluidas en esta entrega.</p>';
@@ -810,15 +826,15 @@ async function institutionPage() {
     heading(
       "Instituciones",
       "Cada institución conserva sus usuarios, archivos, cobros y datos separados.",
-      button("Agregar institución", "editTenant", "new", "primary", "plus"),
+      button("Importar padrón CUE", "cueImport", "", "primary", "plus")+button("Crear / abrir DEMO", "createDemo", "", "secondary", "plus"),
     ) +
-    `<section class="panel tablepanel"><div class="tablewrap"><table><thead><tr><th>Institución</th><th>Código</th><th>Plan</th><th>Hasta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${rows.map((t) => `<tr><td>${esc(t.name)}</td><td><a href="${esc(institutionUrl(t.slug))}" target="_blank" rel="noopener">${esc(new URL(institutionUrl(t.slug)).host)}</a><br><small>${esc(t.slug)}</small></td><td>${esc(t.plan_name || "Sin asignar")}</td><td>${esc(t.ends_on || "—")}</td><td>${Number(t.active) ? esc(t.status || "Pendiente") : "Deshabilitada"}</td><td>${button("Editar", "editTenant", t.id, "link")}${button("Suscripción", "assignPlan", t.id, "link")}${Number(t.active) ? button("Administrar", "switchTenant", t.id, "link") : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">Creá la primera institución para comenzar.</td></tr>'}</tbody></table></div></section>`;
+    `<section class="panel tablepanel"><div class="tablewrap"><table><thead><tr><th>Institución</th><th>Código</th><th>Plan</th><th>Hasta</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${rows.map((t) => `<tr><td>${esc(t.name)}<br><small>CUE: ${esc(t.cue||"Sin vincular")}</small></td><td><a href="${esc(institutionUrl(t.slug))}" target="_blank" rel="noopener">${esc(new URL(institutionUrl(t.slug)).host)}</a><br><small>${esc(t.slug)}</small></td><td>${esc(t.plan_name || "Sin asignar")}</td><td>${esc(t.ends_on || "—")}</td><td>${Number(t.active) ? esc(t.status || "Pendiente") : "Deshabilitada"}</td><td>${button("Editar", "editTenant", t.id, "link")}${button("Suscripción", "assignPlan", t.id, "link")}${Number(t.active) ? button("Administrar", "switchTenant", t.id, "link") : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">Creá la primera institución para comenzar.</td></tr>'}</tbody></table></div></section>`;
 }
 function editTenant(id) {
   const t = rows.find((x) => String(x.id) === String(id)) || {};
   showModal(
     "Institución",
-    `<form id="editForm">${field("name", "Nombre", t.name || "", "text", true)}${field("slug", "Código único (letras minúsculas, números y guiones)", t.slug || "", "text", true)}${check("active", "Habilitada", !t.id || Number(t.active) === 1)}</form>`,
+    `<form id="editForm">${field("name", "Nombre", t.name || "", "text", true)}${field("slug", "Código único (letras minúsculas, números y guiones)", t.slug || "", "text", true)}${t.cue?`<p>CUE: ${esc(t.cue)} · ${esc(t.contact)}</p><p>${esc(t.evidence)}</p>${check("verified","Confirmo que verifiqué la representación institucional")}`:""}${check("active", "Habilitada", !t.id || Number(t.active) === 1)}</form>`,
     async () => {
       await api("tenants", { ...formValues(), id: t.id });
       state = await api("session");
@@ -1247,7 +1263,7 @@ document.addEventListener("click", async (ev) => {
         const selected = state.tenants.find(
           (t) => Number(t.id) === Number(arg),
         );
-        location.assign(institutionUrl(selected.slug));
+        if(state.user.superadmin&&!PORTAL_SLUG){await api("select_tenant",{id:Number(arg)});state=await api("session");renderShell();await go("home");}else location.assign(institutionUrl(selected.slug));
         break;
       case "buyPlan":
         await createPayment("subscription", arg);
@@ -1322,7 +1338,7 @@ window.addEventListener("online", () =>
 window.addEventListener("offline", () =>
   toast("Sin conexión. Las operaciones requieren conexión al servidor.", true),
 );
-boot().catch((e) => {
+window.startSenubia = () => boot().catch((e) => {
   $("#root").innerHTML =
     `<main class="boot-error"><h1>No se pudo iniciar SENUBIA</h1><p>${esc(e.message)}</p><p>Comprobá la conexión y recargá la página.</p>${state?.user ? button("Cerrar sesión y usar otra cuenta", "logout") : ""}</main>`;
 });

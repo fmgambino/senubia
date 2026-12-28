@@ -1,6 +1,6 @@
-# Verificación de SENUBIA 0.1.0
+# Verificación de SENUBIA 0.2.0
 
-Fecha: 28/12/2026. Entorno local aislado: PHP 8.4.29, MariaDB 11.8.9 y Chromium Headless 156 con Playwright. No se utilizaron datos personales reales, cuentas de cobro reales ni credenciales del usuario.
+Fecha: 28/12/2026. Entorno local aislado: PHP 8.2.32, MariaDB 11.8.9 y Chromium Headless 156 con Playwright. No se utilizaron datos personales reales, cuentas de cobro reales ni credenciales del usuario.
 
 ## Comprobaciones ejecutadas
 
@@ -41,3 +41,16 @@ No se probó Mercado Pago con cuentas ni credenciales del titular, no se ejecuta
 La migración se probó con CSV de prueba, no con una exportación real de GENUBE. La capacidad de convertir todos sus conjuntos de datos sigue pendiente de analizar archivos reales y de implementar los conversores específicos que hagan falta.
 
 Las pruebas no certifican cálculos salariales, contabilidad formal, firma digital, tratamiento legal o conformidad de protección de datos. Esas funciones avanzadas no forman parte de esta entrega operativa.
+
+## Ampliación 0.2.0
+
+Todas las comprobaciones pasaron en la ejecución final con los cambios de esta entrega:
+
+- Perfil, permisos limitados por rol, registro pendiente y aprobación institucional.
+- Chat privado/grupal, lectura, archivos autorizados y avisos con destinatarios.
+- Credenciales de integraciones ocultas en respuestas, estado OAuth inválido rechazado y desactivación de IA respetada.
+- Actualizador: rechazo de usuario sin privilegios, hashes alterados, traversal, contraseña incorrecta y reaplicación; aplicación y reversión conservando config.php.
+- Navegador: calculadora con teclado y porcentajes, apodo de Calculín, recorrido guiado y ausencia del módulo Registros.
+- Navegador: carga del ZIP, validación, contraseña, aplicación 0.2.0 → 0.2.1 y reversión 0.2.1 → 0.2.0 desde Configuraciones → Actualizaciones.
+
+Se usan cuentas sintéticas. No se ha publicado en la cuenta real de Hostinger ni probado Google, SMTP, IA o cobros con credenciales reales. El entorno HTTP integrado valida la aplicación; los bloqueos de .htaccess requieren Apache/LiteSpeed. Las pruebas de Apache de 0.1.2 quedan identificadas por separado y no se presentan como una ejecución de esta entrega completa bajo Windows.

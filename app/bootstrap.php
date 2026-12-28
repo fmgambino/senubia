@@ -121,7 +121,7 @@ function user(): array
         if (empty($_SESSION["uid"])) {
             fail("Iniciá sesión.", 401);
         }
-        if (time() - ($_SESSION["last_seen"] ?? 0) > 7200) {
+        if (time() - ($_SESSION["last_seen"] ?? 0) > (int)($_SESSION["session_seconds"] ?? 7200)) {
             session_destroy();
             fail("Sesión vencida.", 401);
         }
@@ -134,15 +134,18 @@ function user(): array
             fail("Usuario inactivo.", 403);
         }
     }
+    if(function_exists("setting")){ $revoked=setting("session-revoked:".$u["id"]);if(!empty($revoked['epoch'])&&!hash_equals($revoked['epoch'],(string)($_SESSION['auth_epoch']??'')))fail("La sesión fue revocada. Ingresá nuevamente.",401);}
     return $u;
 }
 function tid(): int
 {
+    static $checked=[];
     user();
     $t = (int) ($_SESSION["tenant_id"] ?? 0);
     if (!$t) {
         fail("Seleccioná una institución.", 409);
     }
+    $key=$t.":".user()["id"];if(isset($checked[$key]))return $t;
     $tenant = sql("SELECT active FROM tenants WHERE id=?", [$t])->fetch();
     if (!$tenant || !$tenant["active"]) {
         fail("Institución deshabilitada.", 403);
@@ -156,6 +159,8 @@ function tid(): int
     ) {
         fail("Sin acceso a esta institución.", 403);
     }
+    if(function_exists("membership_pending")&&membership_pending($t,(int)user()["id"]))fail("Cuenta pendiente de aprobación o suspendida.",403);
+    $checked[$key]=true;
     return $t;
 }
 function roles(): array
@@ -201,6 +206,7 @@ function audit(string $a, array $d = [], ?int $t = null): void
         $a,
         json($d),
     ]);
+    if(function_exists('notify_superadmins'))notify_superadmins($a,(int)user()['id'],$t??(int)($_SESSION['tenant_id']??0));
 }
 function active_subscription(): bool
 {
@@ -267,6 +273,7 @@ function course_access(int $id): bool
 }
 function can_read(array $r): bool
 {
+    if(!module_permission($r["kind"],"read"))return false;
     $d = $r["data"];
     $k = $r["kind"];
     if (has(["admin"])) {
@@ -383,6 +390,7 @@ function can_read(array $r): bool
             ($d["target"] === "Personal" &&
                 has(["hr", "staff", "teacher", "accountant", "preceptor"]));
     }
+    if(in_array($k,['inventory','maintenance','institution_document'],true))return has(modules()[$k]['roles']);
     return $k === "event";
 }
 function modules(): array
@@ -396,6 +404,7 @@ function allowed_write(string $k, array $d, ?array $old = null): void
         fail("Módulo inválido.");
     }
     permit(modules()[$k]["roles"]);
+    if(!module_permission($k,"write"))fail("Escritura deshabilitada por el administrador.",403);
     if (has(["admin"])) {
         return;
     }

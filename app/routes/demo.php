@@ -1,0 +1,21 @@
+<?php
+if($action==='demo_create' && $method==='POST'){
+ super(); $slug='senubia-demo'; $actor=(int)user()['id'];
+ db()->beginTransaction();
+ try{
+ $existing=sql('SELECT id FROM tenants WHERE slug=? FOR UPDATE',[$slug])->fetchColumn();
+ if($existing){if(empty(setting('demo:'.$existing)['created']))throw new RuntimeException('El código demo ya pertenece a otra institución.');db()->commit();reply(['id'=>(int)$existing]);}
+ sql('INSERT INTO tenants(name,slug,active) VALUES(?,?,1)',['Institución DEMO SENUBIA',$slug]);$t=(int)db()->lastInsertId();
+ put_setting('demo:'.$t,['created'=>true]);
+ $ids=[];foreach(['teacher','student','guardian','staff','admin','director','secretary','accountant','hr','preceptor'] as $role){sql('INSERT INTO users(name,email,password_hash,active) VALUES(?,?,?,1)',['DEMO '.ROLES[$role],$role.'.'.$t.'@senubia.invalid',password_hash(bin2hex(random_bytes(32)),PASSWORD_DEFAULT)]);$ids[$role]=(int)db()->lastInsertId();sql('INSERT INTO memberships(tenant_id,user_id,roles) VALUES(?,?,?)',[$t,$ids[$role],json([$role])]);}
+ $add=function($kind,$data,$by=null)use($t,$actor){sql('INSERT INTO resources(tenant_id,kind,data,created_by) VALUES(?,?,?,?)',[$t,$kind,json($data),$by??$actor]);return (int)db()->lastInsertId();};
+ $date=date('Y-m-d');$year=date('Y');$dt=$date.'T10:00';
+ $s=$add('student',['name'=>'Alumno DEMO','document'=>'DEMO-001','active'=>true,'user_id'=>$ids['student'],'guardian_id'=>$ids['guardian']]);
+ $c=$add('course',['name'=>'1° A DEMO','year'=>$year,'subject'=>'Robótica e IA','level'=>'Secundario','shift'=>'Mañana','teacher_id'=>$ids['teacher']]);
+ $base=['student_id'=>$s,'course_id'=>$c];
+ $add('enrollment',$base+['year'=>$year,'status'=>'Inscripto']);$add('grade',$base+['period'=>'Primer trimestre','concept'=>'Proyecto ESP32','grade'=>'9','published'=>true]);$add('student_attendance',$base+['date'=>$date,'status'=>'Presente']);$add('conduct',['student_id'=>$s,'date'=>$date,'type'=>'Observación','notes'=>'Participación destacada (demo)']);
+ $l=$add('lesson',['course_id'=>$c,'unit'=>'1','title'=>'Introducción a robótica','body'=>'Contenido ficticio de prueba','published'=>true]);$add('live',['course_id'=>$c,'title'=>'Clase DEMO','date'=>$dt,'url'=>'https://example.invalid/clase','published'=>true]);$task=$add('task',['course_id'=>$c,'title'=>'Proyecto DEMO','type'=>'Tarea','body'=>'Diseñar un circuito','due'=>$dt,'published'=>true]);$add('submission',['task_id'=>$task,'body'=>'Entrega ficticia','grade'=>'9'],$ids['student']);$add('forum',['course_id'=>$c,'title'=>'Bienvenida DEMO','body'=>'Foro de ejemplo'],$ids['teacher']);$add('progress',['lesson_id'=>$l,'completed'=>true],$ids['student']);$add('question',['course_id'=>$c,'category'=>'Electrónica','question'=>'¿Qué es un GPIO?','answer'=>'Entrada/salida de propósito general']);
+ $add('fee',['student_id'=>$s,'concept'=>'Cuota DEMO','period'=>date('Y-m'),'amount'=>25000,'due'=>$date]);$add('expense',['date'=>$date,'supplier'=>'Proveedor ficticio','concept'=>'Material STEAM','amount'=>15000,'status'=>'Pendiente']);$u=$ids['teacher'];$add('staff',['user_id'=>$u,'document'=>'DEMO-002','clock_code'=>'D001','type'=>'Docente','position'=>'Profesor de tecnología']);$add('leave',['user_id'=>$u,'from'=>$date,'to'=>$date,'type'=>'Licencia DEMO']);$add('clock',['name'=>'Reloj DEMO','separator'=>'Coma','employee_column'=>'codigo','date_column'=>'fecha','time_column'=>'hora','date_format'=>'Y-m-d','timezone'=>'America/Argentina/Tucuman']);$add('punch',['user_id'=>$u,'date'=>$date,'time'=>'08:00','event'=>'Entrada','source'=>'DEMO']);$add('notice',['title'=>'Bienvenidos a SENUBIA DEMO','body'=>'Datos ficticios para inspección','target'=>'Todos','published'=>true]);$add('event',['title'=>'Feria STEAM DEMO','date'=>$dt]);$add('inventory',['name'=>'Kit ESP32','code'=>'DEMO-001','location'=>'Laboratorio','status'=>'Operativo']);$add('maintenance',['name'=>'Revisión de PC','date'=>$date,'location'=>'Laboratorio','status'=>'Pendiente']);$add('institution_document',['name'=>'Reglamento DEMO','date'=>$date,'notes'=>'Ejemplo sin archivo adjunto']);
+ audit('demo.created',['tenant_id'=>$t],0);db()->commit();reply(['id'=>$t]);
+ }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();throw $e;}
+}
