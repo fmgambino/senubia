@@ -1,0 +1,7 @@
+/storage/config.php
+/storage/config.php.tmp
+/storage/installed.lock
+/storage/install.mutex
+/storage/private/*
+*.log
+.env

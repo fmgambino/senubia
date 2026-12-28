@@ -1,0 +1,4 @@
+external_id;name;email;roles
+USR-DOC-1;Docente de ejemplo;docente@example.invalid;teacher
+USR-RESP-1;Responsable de ejemplo;responsable@example.invalid;guardian
+USR-ALU-1;Alumno de ejemplo;alumno@example.invalid;student
