@@ -1,4 +1,5 @@
 <?php
+require __DIR__ . "/../app/errors.php";
 require __DIR__ . "/../app/bootstrap.php";
 if (!file_exists(ROOT . "/storage/installed.lock")) {
     fail("Instalación pendiente.", 503);
@@ -44,7 +45,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     ) {
         fail("Adjuntá un archivo de hasta 10 MB.");
     }
-    $mime = new finfo(FILEINFO_MIME_TYPE)->file($f["tmp_name"]);
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f["tmp_name"]);
     $types = [
         "application/pdf" => "pdf",
         "image/png" => "png",

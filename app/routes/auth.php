@@ -42,7 +42,7 @@ if ($action === "session") {
         "role_names" => ROLES,
         "modules" => modules(),
         "platform_url" => config()["base_url"],
-        "version" => "0.1.0-pilot",
+        "version" => "0.1.2-pilot",
     ]);
 }
 if ($action === "login" && $method === "POST") {

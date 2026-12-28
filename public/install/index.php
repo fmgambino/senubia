@@ -58,7 +58,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             ]
             as $f
         ) {
-            $c[$f] = trim($_POST[$f] ?? "");
+            $c[$f] = $f === "db_password" ? (string) ($_POST[$f] ?? "") : trim($_POST[$f] ?? "");
         }
         if (
             !preg_match('/^[a-zA-Z0-9_.:-]+$/', $c["db_host"]) ||
@@ -176,7 +176,7 @@ function h($s)
 {
     return htmlspecialchars((string) $s, ENT_QUOTES, "UTF-8");
 }
-?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instalador SENUBIA</title><link rel="stylesheet" href="../assets/sitra.css"><link rel="stylesheet" href="../assets/senubia.css"></head><body><main class="installer"><div class="brand"><img src="../icon.svg" alt="SENUBIA"><h1>Instalación de SENUBIA</h1></div><p>PWA SaaS · PHP + MySQL · Versión piloto 0.1.0</p>
+?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instalador SENUBIA</title><link rel="stylesheet" href="../assets/sitra.css"><link rel="stylesheet" href="../assets/senubia.css"></head><body><main class="installer"><div class="brand"><img src="../icon.svg" alt="SENUBIA"><h1>Instalación de SENUBIA</h1></div><p>PWA SaaS · PHP + MySQL · Versión piloto 0.1.2</p>
 <?php if (
     $done
 ): ?><section class="panel"><h2>Instalación completada</h2><p>El instalador quedó bloqueado. Conservá una copia privada de la configuración y retiralo del servidor.</p><a class="primary button" href="../">Ingresar a SENUBIA</a><ol><li>Creá una institución.</li><li>Configurá precios y publicá tus planes.</li><li>Asigná una suscripción y creá al administrador institucional.</li><li>Configurá tus cuentas bancarias y Mercado Pago.</li></ol></section>
@@ -192,7 +192,7 @@ function h($s)
 ) ?></p><?php endif; ?>
 <form method="post" autocomplete="off"><input type="hidden" name="csrf" value="<?= h(
     $_SESSION["setup_csrf"],
-) ?>"><section class="panel"><h2>2. Autorización de instalación</h2><p>Copiá la clave del archivo privado <strong>storage/setup.key</strong> incluido en el paquete. No la compartas.</p><label class="field">Clave de instalación<input name="setup_key" type="password" required></label></section><section class="panel"><h2>3. Base de datos MySQL</h2><p>Creá una base vacía en hPanel y copiá sus credenciales.</p><?php foreach (
+) ?>"><section class="panel"><h2>2. Autorización de instalación</h2><p>Copiá la clave del archivo privado <strong>storage/setup.key</strong> incluido en el paquete. No la compartas.</p><label class="field">Clave de instalación<input name="setup_key" type="password" required></label></section><section class="panel"><h2>3. Base de datos MySQL</h2><p>Creá una base vacía en MySQL. En XAMPP podés usar root y dejar la contraseña vacía si no configuraste una. En Hostinger copiá las credenciales de hPanel.</p><?php foreach (
     [
         "db_host" => ["Servidor", "localhost"],
         "db_port" => ["Puerto", "3306"],
@@ -205,7 +205,7 @@ function h($s)
     $key,
 ) ?>" type="<?= $key === "db_password" ? "password" : "text" ?>" value="<?= h(
     $v[1],
-) ?>" required></label><?php endforeach; ?></section><section class="panel"><h2>4. Plataforma y SuperAdmin</h2><label class="field">URL definitiva de SENUBIA<input name="base_url" placeholder="https://senubia.tudominio.com" required></label><label class="field">Tu nombre<input name="name" required></label><label class="field">Correo SuperAdmin<input type="email" name="email" required></label><label class="field">Contraseña — mínimo 12 caracteres<input type="password" name="password" minlength="12" required></label><p>Se crearán los cinco planes con precios pendientes y sin publicar. No se crean datos escolares de ejemplo.</p><button class="primary" <?= in_array(
+) ?>"<?= $key === "db_password" ? "" : " required" ?>></label><?php endforeach; ?></section><section class="panel"><h2>4. Plataforma y SuperAdmin</h2><label class="field">URL definitiva de SENUBIA<input name="base_url" placeholder="https://senubia.tudominio.com" required></label><label class="field">Tu nombre<input name="name" required></label><label class="field">Correo SuperAdmin<input type="email" name="email" required></label><label class="field">Contraseña — mínimo 12 caracteres<input type="password" name="password" minlength="12" required></label><p>Se crearán los cinco planes con precios pendientes y sin publicar. No se crean datos escolares de ejemplo.</p><button class="primary" <?= in_array(
     false,
     $requirements,
     true,

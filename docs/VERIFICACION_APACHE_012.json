@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "apache": "2.4.71",
+  "php": "8.2.32",
+  "platform": "Linux, PHP-CGI",
+  "original_root": 403,
+  "original_api": 500,
+  "fixed_root": 302,
+  "fixed_application": 200,
+  "fixed_session": 200,
+  "private_files": 403,
+  "fresh_installer": 200
+}

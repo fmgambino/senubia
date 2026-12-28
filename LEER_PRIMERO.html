@@ -1,188 +1,54 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENUBIA · Instalación y migración</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f7fa;color:#183346;font:16px/1.65 system-ui,Arial,sans-serif}header{background:#075d91;color:white;padding:30px max(20px,calc((100vw - 1000px)/2))}header small{color:#bfeaf7}main{max-width:1050px;margin:24px auto;padding:30px;background:white;border:1px solid #dce7ee;border-radius:16px}h1{font-size:32px;line-height:1.2}h2{margin-top:40px;border-bottom:2px solid #00a9ce;padding-bottom:8px}h3{margin-top:28px}a{color:#075d91}code{background:#e9f4fa;border-radius:5px;padding:2px 5px;overflow-wrap:anywhere}li{margin:10px 0}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px;border:1px solid #dce7ee;text-align:left;vertical-align:top}th{background:#e9f4fa}.notice{padding:18px;background:#fff4d8;border-radius:12px}footer{text-align:center;padding:25px;color:#60778a}.toc{padding:20px;background:#e9f4fa;border-radius:12px}section{margin-bottom:45px}@media(max-width:650px){main{margin:12px;padding:18px}h1{font-size:25px}table{min-width:650px}header{padding:24px}}@media print{body{background:white}main{border:0;margin:0;padding:0}.toc{display:none}a{color:inherit}h2{break-after:avoid}}</style></head><body><header><small>PRIMERA VERSIÓN PILOTO · 0.1.0 · 28/12/2026</small><h1>SENUBIA</h1><p>Sistema Educativo en la Nube con IA</p></header><main><p class="notice"><strong>Instalador PHP + MySQL para Hostinger.</strong> Esta guía distingue lo implementado de las funciones pendientes. La migración integral desde GENUBE requiere exportaciones reales y validación. No se ejecutaron cobros reales.</p><nav class="toc"><strong>Contenido</strong><ol><li><a href="#section-0">Instalación en Hostinger</a></li><li><a href="#section-1">Migración desde GENUBE</a></li><li><a href="#section-2">Alcance de la primera versión</a></li></ol></nav><section id="section-0"><h1>Instalación paso a paso en Hostinger</h1>
-<h2>1. Preparar dominio y PHP</h2>
-<p>En hPanel elegí el sitio o creá un subdominio para SENUBIA. Activá su certificado SSL y utilizá su dirección HTTPS definitiva. Los nombres de menús de hPanel pueden variar según el plan.</p>
-<p>En la configuración PHP seleccioná 8.2 o superior. Comprobá PDO MySQL, OpenSSL, cURL, Fileinfo y sesiones. Configurá <code>upload_max_filesize</code> a 10M y <code>post_max_size</code> a 12M o superior si querés adjuntos de hasta 10 MB. No es necesario instalar Node.js, Python o Composer.</p>
-<h2>2. Crear base de datos</h2>
-<p>En la administración de bases de datos de hPanel creá una base <strong>vacía y exclusiva</strong> para SENUBIA y un usuario con permisos sobre esa base. Guardá el nombre completo, usuario, contraseña, servidor y puerto. Hostinger puede anteponer un prefijo a nombres de usuarios y bases: copiá el nombre completo. No uses la base de WordPress ni la de otro sistema.</p>
-<h2>3. Subir las carpetas</h2>
-<p>Abrí el Administrador de archivos de Hostinger en el directorio que contiene <code>public_html</code>.</p>
-<div class="tablewrap"><table>
-<tr><th>Contenido del ZIP</th><th>Destino</th></tr>
-<tr><td>Contenido de <code>SENUBIA/public/</code></td><td>Dentro de <code>public_html/</code></td></tr>
-<tr><td><code>SENUBIA/app/</code></td><td><code>app/</code>, al lado de <code>public_html/</code></td></tr>
-<tr><td><code>SENUBIA/database/</code></td><td><code>database/</code>, al lado de <code>public_html/</code></td></tr>
-<tr><td><code>SENUBIA/storage/</code></td><td><code>storage/</code>, al lado de <code>public_html/</code></td></tr>
-<tr><td><code>SENUBIA/docs/</code> y <code>tests/</code></td><td>Conservar en tu PC; no son necesarios en el sitio público</td></tr>
-</table></div>
-<p>El backend busca <code>../app/</code> y <code>../storage/</code> desde la carpeta pública. Si el directorio público de tu subdominio tiene otro nombre, el criterio es el mismo: <code>app</code>, <code>database</code> y <code>storage</code> deben ser sus carpetas hermanas.</p>
-<p><strong>No copies estas tres carpetas dentro del directorio público. No dejes el ZIP en una URL pública.</strong> Se incluyen reglas <code>.htaccess</code> de defensa adicional, pero el diseño correcto mantiene los secretos fuera de la raíz web.</p>
-<p>Si el plan permite cambiar el document root, otra opción es subir la carpeta SENUBIA completa fuera de la raíz pública y apuntar el sitio a <code>SENUBIA/public/</code>. No ejecutes ambos métodos a la vez.</p>
-<h2>4. Permisos</h2>
-<p>PHP necesita escribir en <code>storage/</code> y <code>storage/private/</code>. Usá los permisos y propiedad adecuados para tu cuenta de hosting. No habilites 777 como solución general. El instalador comprobará escritura.</p>
-<h2>5. Abrir el asistente</h2>
-<p>Ingresá a <code>https://tu-dominio/install/</code>.</p>
-<ol>
-<li>Revisá que todos los requisitos estén aprobados.</li>
-<li>Abrí el archivo privado <code>storage/setup.key</code> desde tu PC o el Administrador de archivos y pegá su contenido en “Clave de instalación”. No lo compartas.</li>
-<li>Completá servidor, puerto, base, usuario y contraseña de MySQL.</li>
-<li>Ingresá la URL HTTPS definitiva, sin barra al final. Si instalaste en una subcarpeta, incluí esa subcarpeta en la URL.</li>
-<li>Completá nombre, correo y una contraseña del SuperAdmin de al menos 12 caracteres.</li>
-<li>Pulsá “Instalar SENUBIA”. Se crearán las tablas y los cinco planes sin publicar. No se cargan datos de alumnos ni precios ficticios.</li>
-</ol>
-<p>Si necesitás corregir datos antes de finalizar, el formulario nunca vuelve a mostrar tus contraseñas.</p>
-<h2>6. Finalizar</h2>
-<p>El asistente crea <code>storage/config.php</code>, crea <code>storage/installed.lock</code> y elimina <code>storage/setup.key</code>. Conservá una copia privada de la configuración: contiene la clave necesaria para descifrar las credenciales de cobro. No la envíes por chat ni la subas a GitHub.</p>
-<p>Borrá la carpeta pública <code>install/</code> después de completar la instalación. El bloqueo también impide reutilizarla si se conserva accidentalmente.</p>
-<h2>7. Configurar como SuperAdmin</h2>
-<ol>
-<li>Iniciá sesión.</li>
-<li>En “Planes y suscripciones” fijá precios en ARS, duración y cupo. Activá “Publicar” cuando estén definidos.</li>
-<li>En “Instituciones” creá la primera institución.</li>
-<li>Asignale una suscripción inicial desde “Suscripción”. Podés usar un período piloto acordado.</li>
-<li>Pulsá “Administrar” y creá al administrador institucional en “Usuarios y roles”.</li>
-<li>En “Cobros de SENUBIA” configurá tus cuentas bancarias con logos y tus credenciales de Mercado Pago para las suscripciones.</li>
-<li>Seleccioná la institución y configurá “Medios de cobro institucionales” con las cuentas <strong>de esa institución</strong> para sus alumnos. No utilices tus credenciales de plataforma si el destinatario debe ser el colegio.</li>
-<li>Creá docentes, personal, alumnos y responsables; luego vinculá los legajos con sus usuarios.</li>
-</ol>
-<h2>8. Instalar la PWA</h2>
-<p>Abrí el sitio HTTPS en Chrome/Edge o Safari según el dispositivo. Usá “Instalar aplicación” desde SENUBIA o la opción del navegador. En iPhone/iPad: Compartir → Agregar a pantalla de inicio. La disponibilidad del diálogo depende del navegador.</p>
-<p>La aplicación instalada usa la misma URL y base central. <strong>Los datos requieren conexión en esta versión</strong>; sin Internet se muestra una pantalla informativa.</p>
-<h2>9. Probar antes de usar datos reales</h2>
-<ul>
-<li>Crear dos instituciones de prueba y comprobar que no pueden consultar datos de la otra.</li>
-<li>Crear un docente, asignar su materia y comprobar que no ve materias ajenas.</li>
-<li>Publicar un recibo PDF y probar aceptación, revisión y nueva versión.</li>
-<li>Configurar una plantilla del reloj e importar dos veces el mismo archivo: la segunda carga debe omitir duplicados.</li>
-<li>Crear una cuota y probar transferencia con aprobación por la institución.</li>
-<li>Probar una suscripción por transferencia y por Mercado Pago usando credenciales de prueba.</li>
-<li>Confirmar que ningún archivo de <code>storage/</code> sea accesible por URL pública.</li>
-<li>Generar y restaurar un respaldo en un entorno separado.</li>
-</ul>
-<h2>10. Respaldos y recuperación</h2>
-<p>Respaldá juntos: base MySQL mediante hPanel/phpMyAdmin, <code>storage/config.php</code> y <code>storage/private/</code>. Conservá varias versiones fuera del servidor y verificá una restauración. Respaldar solo el ZIP no conserva tus datos.</p>
-<p>Si la instalación falla <strong>antes de guardar config.php</strong>, puede haber tablas parcialmente creadas: borrá solamente la base vacía exclusiva que acababas de preparar y recreala; volvé a ejecutar el asistente. No ejecutes esta recuperación en una instalación que ya tenga datos.</p>
-<p>Si existe <code>config.php</code> pero falta <code>installed.lock</code>, el asistente se bloquea de forma preventiva. Revisá primero el error con un técnico. No borres la configuración ni regeneres su clave sobre una base con datos. En una instalación nueva sin datos de producción, podés restaurar las carpetas desde el ZIP y usar otra base vacía.</p>
-<p>Errores 500/503: comprobá ubicación de carpetas, extensiones, versión PHP y logs del hosting. No publiques los mensajes detallados ni contraseñas.</p>
-<h2>Acceso por institución: subdominios</h2>
-<p>El formato principal es <strong><code>https://sanmiguel.senubia.com.ar</code></strong>. El código de institución (<code>sanmiguel</code>) determina el subdominio y debe ser único. No se permiten espacios, mayúsculas ni puntos dentro del código.</p>
-<p>El mismo dominio central y los subdominios deben servir <strong>la misma carpeta pública y la misma configuración privada</strong>, no copias separadas del sistema.</p>
-<ol>
-<li>Apuntar el dominio <code>senubia.com.ar</code> al alojamiento y completar la instalación central con esa URL HTTPS.</li>
-<li>En DNS crear el registro del subdominio, por ejemplo <code>sanmiguel</code>, apuntando al mismo servidor. Si tu plan y configuración lo permiten, podés usar un registro comodín <code>*</code> para dirigir todos los subdominios al mismo destino.</li>
-<li>En el alojamiento, configurar el subdominio o virtual host para que utilice <strong>el mismo document root</strong> de SENUBIA. Un registro DNS por sí solo no configura el sitio web.</li>
-<li>Activar un certificado HTTPS válido para cada subdominio. Un certificado del dominio raíz no cubre automáticamente sus subdominios. Un comodín puede servir si tu proveedor y plan lo admiten; en caso contrario configurar cada subdominio y su certificado.</li>
-<li>Crear la institución con código <code>sanmiguel</code> desde el SuperAdmin.</li>
-<li>Abrir <code>https://sanmiguel.senubia.com.ar</code>: debe mostrar el nombre institucional en el ingreso y cargar sus datos después de autenticarse.</li>
-<li>Probar con una cuenta de otra institución: el acceso debe rechazarse.</li>
-</ol>
-<p><strong>Alternativa:</strong> <code>https://senubia.com.ar/sanmiguel</code>, mediante la regla <code>.htaccess</code> incluida. Esta URL también identifica la institución; no requiere DNS adicional. Usar el subdominio como enlace que se comparte con la comunidad educativa.</p>
-<p>El paquete no registra el dominio, no crea registros DNS ni emite certificados por sí solo. Según la documentación de Hostinger, el certificado SSL wildcard se admite en VPS; en Web/Cloud se deben configurar certificados para los subdominios individuales. Un registro DNS wildcard no elimina la necesidad de crear los subdominios en el alojamiento. La posibilidad de compartir document root debe verificarse en el plan. No se garantiza que baste con crear un subdominio en hPanel: verificar su carpeta de destino.</p>
-<p>Cada subdominio mantiene su propia sesión mediante cookie de host. No hay inicio de sesión único automático entre subdominios. El SuperAdmin puede ingresar con la misma cuenta, pero debe autenticarse en el subdominio si todavía no tiene sesión allí.</p>
-<p>La manifestación PWA se resuelve dentro del dominio desde el que se instala. Para un acceso institucional directo, instalarla desde el subdominio de la institución.</p>
-<p>Referencias oficiales de alojamiento:</p>
-<ul>
-<li>https://www.hostinger.com/support/1583405-how-to-create-and-delete-subdomains-in-hostinger/</li>
-<li>https://www.hostinger.com/support/4468886-how-to-manage-a-records-at-hostinger/</li>
-<li>https://www.hostinger.com/support/1583278-introduction-to-ssl-at-hostinger/</li>
-</ul></section><section id="section-1"><h1>Migración de GENUBE a SENUBIA</h1>
-<h2>Qué permite esta entrega</h2>
-<p>SENUBIA incluye un <strong>asistente genérico de importación de exportaciones autorizadas</strong>. No es un conector oficial de GENUBE, no solicita sus contraseñas y no se conecta a su base privada. La migración completa de una institución exige analizar archivos reales y verificar que el sistema de origen permita exportar toda la información.</p>
-<p>La documentación pública consultada de GENUBE no permitió confirmar un formato de exportación integral ni una API pública de migración. Por eso no se garantiza compatibilidad total sin una muestra y un inventario de datos.</p>
-<h2>Solicitar las exportaciones</h2>
-<p>La institución debe pedir a su proveedor los datos que le correspondan, con identificadores y relaciones conservados:</p>
-<div class="tablewrap"><table>
-<tr><th>Conjunto</th><th>Incluir</th></tr>
-<tr><td>Personas</td><td>Alumnos, responsables y sus vínculos; personal docente/no docente; identificadores únicos</td></tr>
-<tr><td>Organización</td><td>Sedes, niveles, años lectivos, cursos, divisiones, materias y asignaciones</td></tr>
-<tr><td>Académica</td><td>Matrículas históricas, calificaciones, asistencias, justificaciones y convivencia</td></tr>
-<tr><td>Administración</td><td>Conceptos, cuotas, vencimientos, becas, bonificaciones, saldos y movimientos</td></tr>
-<tr><td>Cobros</td><td>Recibos, pagos, anulaciones y referencias de conciliación</td></tr>
-<tr><td>Personal</td><td>Cargos, horas, antigüedad, novedades, licencias y marcaciones</td></tr>
-<tr><td>Haberes</td><td>Conceptos y liquidaciones, recibos PDF e historial disponible</td></tr>
-<tr><td>Comunicación</td><td>Comunicados, destinatarios y constancias de lectura</td></tr>
-<tr><td>Aula</td><td>Contenidos, tareas, entregas, archivos y evaluaciones, si existen y son exportables</td></tr>
-<tr><td>Documentos</td><td>Archivos originales con una tabla que identifique a qué alumno/empleado/registro pertenecen</td></tr>
-</table></div>
-<p>CSV UTF-8 o JSON estructurado son preferibles a PDF como fuente de datos. El asistente inicial admite CSV/TXT delimitado; convertir Excel a CSV antes de cargarlo. Los PDFs se conservan como documentos, no se convierten automáticamente en datos contables o académicos.</p>
-<h2>Procedimiento del asistente</h2>
-<ol>
-<li>Crear la institución en SENUBIA, asignar un plan que cubra sus alumnos activos y preparar un entorno piloto.</li>
-<li>Respaldar la exportación original fuera del servidor. No modificarla como única copia.</li>
-<li>Entrar como Administrador institucional o SuperAdmin y abrir <strong>Migración desde GENUBE</strong>.</li>
-<li>Elegir el tipo de datos y un archivo de hasta 500 filas por lote, con encabezados y máximo 2 MB.</li>
-<li>Elegir separador y mapear columnas. El campo <code>external_id</code> debe identificar de forma única cada registro en el origen.</li>
-<li>Para campos ausentes puede indicarse un valor fijo. Los importes deben usar punto decimal sin separadores de miles y las fechas <code>YYYY-MM-DD</code>.</li>
-<li>Validar y revisar la previsualización. Las referencias deben existir en SENUBIA o haberse migrado antes.</li>
-<li>Corregir errores antes de aplicar. <strong>Si hay cualquier error, no se confirma ningún cambio del lote.</strong></li>
-<li>Aplicar el lote validado. Guardar el informe descargado. Para nuevos usuarios puede contener contraseñas iniciales que no vuelven a mostrarse y deben entregarse por un canal privado.</li>
-<li>Revisar conteos, vínculos, saldos, documentos y permisos con los responsables de la institución antes de autorizar el cambio definitivo.</li>
-</ol>
-<h2>Orden de importación</h2>
-<p>Usuarios → Alumnos y Personal → Cursos → Matrículas → Calificaciones/Asistencias/Cuotas → Contenidos/Tareas → Entregas/Progreso → Documentación y datos sin conversión.</p>
-<ul>
-<li>En la columna de roles utilizar códigos SENUBIA: <code>admin,director,secretary,accountant,hr,teacher,preceptor,student,guardian,staff</code>.</li>
-<li>Una referencia <code>guardian_id</code>, <code>user_id</code> o <code>teacher_id</code> debe contener el <code>external_id</code> del usuario importado desde el mismo origen.</li>
-<li><code>student_id</code> y <code>course_id</code> deben referirse a identificadores originales importados en las etapas correspondientes.</li>
-<li>Para vincular explícitamente un ID que ya existe en SENUBIA se admite <code>@123</code>. El servidor verifica que pertenezca a la institución y al tipo correcto.</li>
-<li><code>file_id</code> es un ID de archivo ya cargado en SENUBIA. No se aceptan rutas externas como documentos válidos. La vinculación masiva de PDFs desde un paquete GENUBE requiere un adaptador específico, todavía pendiente.</li>
-<li>El nombre de origen debe permanecer igual entre lotes, por ejemplo <code>GENUBE-ISM-2026</code>. Cambiarlo crea un espacio diferente de referencias y podría intentar duplicar datos.</li>
-</ul>
-<h2>Duplicados y diferencias</h2>
-<p>Se conserva una tabla por institución, origen, tipo e identificador original. Repetir un lote idéntico omite lo ya migrado. Si cambia el contenido de una referencia importada, el asistente lo reporta para conciliación y no sobrescribe silenciosamente.</p>
-<p>Se conserva la fila original junto con el vínculo al registro SENUBIA. El módulo ofrece descargar los originales de un lote como JSON. El original exportado completo debe seguir respaldado por la institución.</p>
-<h2>Archivo de conservación</h2>
-<p>La opción “Archivo de conservación sin conversión” preserva filas exportadas, incluidas columnas para las que todavía no existe un destino operativo. Se identifica como <strong>archivado</strong>, no como convertido. Un historial de pagos archivado no cancela cuotas, no activa suscripciones y no genera asientos contables.</p>
-<p>Puede conservarse así información estructurada no soportada, mientras se desarrolla y valida su conversor. No reemplaza la migración funcional ni conserva por sí mismo los documentos binarios referenciados.</p>
-<h2>Lo que no puede prometerse todavía</h2>
-<ul>
-<li>Migración “de todo” sin exportaciones completas y revisión de los formatos reales.</li>
-<li>Transferir contraseñas de GENUBE. En SENUBIA se crean credenciales nuevas; no se importa un hash ajeno.</li>
-<li>Transferir automáticamente tokens, autorizaciones de Mercado Pago, firmas digitales o configuraciones privadas del proveedor.</li>
-<li>Convertir fórmulas salariales, firmas, trazas probatorias o reglas contables sin validación profesional.</li>
-<li>Migrar pagos históricos como pagos operativos mediante el importador de recursos: requieren un conversor y conciliación específicos.</li>
-<li>Migrar archivos masivos, varios responsables por alumno o estructuras que SENUBIA aún no representa sin adaptar el modelo.</li>
-</ul>
-<p><strong>Criterio de cierre:</strong> acordar por conjunto los totales de origen y destino, saldos, relaciones y documentos; probar accesos con cada perfil y obtener la conformidad institucional. Mantener el sistema de origen disponible para consulta durante la transición según lo que se acuerde con el proveedor.</p>
-<p>Se incluyen plantillas didácticas en <code>templates/migracion/</code>. Son formatos SENUBIA, no formatos confirmados de exportación de GENUBE.</p></section><section id="section-2"><h1>Alcance real de la versión 0.1.0</h1>
-<p>La entrega es un piloto instalable de SENUBIA. No se deben confundir las funciones implementadas con el alcance futuro de la plataforma.</p>
-<div class="tablewrap"><table>
-<tr><th>Área</th><th>Implementado</th><th>Pendiente / límite</th></tr>
-<tr><td>Instalación</td><td>Asistente web con requisitos, MySQL, creación de SuperAdmin y bloqueo posterior</td><td>Despliegue y validación en la cuenta real de Hostinger</td></tr>
-<tr><td>UI/UX</td><td>CSS de SITRA conservado, cabecera, lateral, tablas, tarjetas, diálogos, tema y navegación móvil</td><td>No es una reproducción exacta de cada pantalla antigua; las pantallas se adaptaron a los nuevos módulos</td></tr>
-<tr><td>Migración GENUBE</td><td>Asistente genérico CSV/TXT, mapeo, previsualización, validación, originales, duplicados y lotes atómicos</td><td>Adaptador confirmado contra exportaciones reales, documentos masivos, pagos históricos operativos y migración integral</td></tr>
-<tr><td>SaaS</td><td>Instituciones aisladas por tenant, roles múltiples, planes editables, cupos, vigencia y suspensión</td><td>Alta pública autogestionada, pruebas gratuitas automatizadas y métricas comerciales avanzadas</td></tr>
-<tr><td>Suscripciones</td><td>Pagos por período, aprobación de transferencias y asignación manual auditada</td><td>Débito recurrente automático, facturas fiscales, prorrateos y cupones</td></tr>
-<tr><td>Transferencias</td><td>Cuentas y logos por receptor, comprobantes privados, revisión/aprobación/rechazo</td><td>Conciliación automática con bancos y validación del dígito verificador del CBU</td></tr>
-<tr><td>Mercado Pago</td><td>Configuración cifrada independiente por receptor, Checkout Pro vía Preferences, firma Webhook y consulta del pago, validación de referencia/importe/moneda</td><td>Pruebas con credenciales reales/test del titular; reembolsos y contracargos automáticos, OAuth de vinculación y migración a Orders</td></tr>
-<tr><td>Personas</td><td>Legajos, responsables, vínculos de usuario y estado activo</td><td>Importación masiva de alumnos y formularios públicos de inscripción</td></tr>
-<tr><td>Académica</td><td>Cursos/materias, docentes asignados, matrículas, notas publicadas o privadas, asistencia y convivencia</td><td>Generación oficial de boletines PDF, cálculo de promoción y horarios con detección de conflictos</td></tr>
-<tr><td>Aula</td><td>Contenidos, enlaces/adjuntos, clases externas, tareas/evaluaciones de entrega, devoluciones, notas, foro y registro de progreso</td><td>Cuestionarios autocorregidos, certificados QR, rúbricas, calificación automática a boletín y alojamiento/transcodificación de videos</td></tr>
-<tr><td>Contabilidad</td><td>Cuotas individuales, cuentas a cobrar según alumno, pagos confirmados, gastos/proveedores y registros</td><td>Libro diario, mayor, balance, conciliación bancaria, cálculo de intereses/bonificaciones, cuotas masivas y facturación electrónica</td></tr>
-<tr><td>Personal</td><td>Legajos docente/no docente, cargos/horas en legajo, novedades y licencias</td><td>Motor de convenios, nomencladores y reglas automáticas de presentismo</td></tr>
-<tr><td>Haberes</td><td>Importes cargados manualmente, neto informativo, publicación de PDF, acceso personal, aceptación/revisión con adjuntos, respuesta, versiones e historial</td><td>Cálculo legal del sueldo, SAC o deducciones; firma digital y generación del recibo desde conceptos</td></tr>
-<tr><td>Asistencia personal</td><td>Plantillas CSV/TXT, encabezados, formatos de fecha, zona horaria, vinculación de legajos, previsualización, errores y duplicados</td><td>XLSX, conexión al reloj por API/conector local, reglas de tardanza/nocturnidad y pase automático a haberes</td></tr>
-<tr><td>Comunicación</td><td>Comunicados, lectura, calendario, avisos internos de recibos y revisiones</td><td>Chat en tiempo real, push y correo SMTP automatizado</td></tr>
-<tr><td>Tablero</td><td>Conteos por datos visibles y estado/cupo de suscripción</td><td>Estadísticas predictivas y gráficos avanzados</td></tr>
-<tr><td>IA</td><td>Espacio visible que informa que la integración está pendiente</td><td>Ninguna conexión con proveedores de IA está activa en esta versión</td></tr>
-<tr><td>PWA</td><td>Manifest, instalación compatible, iconos, recursos estáticos y pantalla sin conexión</td><td>Los datos y las operaciones requieren Internet. No hay IndexedDB ni cola de cambios offline</td></tr>
-<tr><td>Auditoría</td><td>Eventos de acceso, modificaciones, cobros y revisiones</td><td>Auditoría inmutable externa y restauración de versiones generales</td></tr>
-<tr><td>Respaldos</td><td>Estructura privada y guía para respaldar base/configuración/archivos</td><td>Botón de respaldo/restauración y actualización automática desde la aplicación</td></tr>
-</table></div>
-<h2>Límites operativos</h2>
-<ul>
-<li>Una base compartida con separación lógica por institución. No se entrega una base física por institución.</li>
-<li>Solo ARS para pagos en esta versión.</li>
-<li>Un alumno admite un usuario de alumno y un responsable familiar principal. Otros responsables por alumno quedan pendientes.</li>
-<li>Para vincular al mismo usuario con otra institución, el SuperAdmin utiliza “Vincular cuenta existente”. El administrador institucional no puede apropiarse de una cuenta por conocer su correo.</li>
-<li>Las materias se representan como registros de curso/materia; no se genera automáticamente una estructura curricular ni la promoción de ciclo.</li>
-<li>Las calificaciones de tareas son independientes de las calificaciones académicas. El docente debe publicarlas en el módulo académico.</li>
-<li>Los docentes solo gestionan sus materias asignadas. Los roles institucionales de dirección/secretaría/preceptor tienen alcance según su función.</li>
-<li>Los archivos se limitan a 10 MB: PDF, PNG, JPEG, WEBP o TXT; logos únicamente en formato imagen. No se admiten ejecutables, HTML ni SVG aportados por usuarios.</li>
-<li>Los documentos privados se sirven mediante PHP con verificación de acceso. Nunca se incluyen en el caché PWA.</li>
-<li>No hay contraseña por defecto. El instalador solicita la contraseña del SuperAdmin; las cuentas institucionales reciben contraseñas definidas por administración.</li>
-<li>No existe recuperación de contraseña por correo automatizada: el titular puede cambiarla y el administrador restablecer cuentas de su institución. Para cuentas compartidas entre instituciones debe intervenir el titular o SuperAdmin.</li>
-<li>El listado se filtra y pagina en el cliente tras recibir los datos autorizados. Para instituciones grandes se debe añadir paginación de consultas y medir carga antes de vender el servicio a escala.</li>
-<li>El servicio requiere validar las políticas de privacidad, retención y gestión de datos de cada institución. No se incluyen documentos legales contractuales definitivos.</li>
-</ul>
-<h2>Salida a producción</h2>
-<p>Realizar primero un piloto con datos de prueba. Validar flujos reales, respaldos/restauración, archivos privados bajo Apache/LiteSpeed, HTTPS, cuentas de cobro y capacidad de alojamiento. La configuración de credenciales no equivale a una integración homologada. La prueba automatizada local no reemplaza esas comprobaciones.</p></section></main><footer>SENUBIA Una innovación de <a href="https://electronicagambino.com/" target="_blank" rel="noopener noreferrer">Electrónica Gambino</a></footer></body></html>
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SENUBIA 0.1.2 · Instrucciones</title><style>body{font:16px/1.6 system-ui;max-width:850px;margin:35px auto;padding:20px;background:#f3f7fa;color:#183346}h1{color:#075d91}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}a{color:#075d91}</style><h1>SENUBIA 0.1.2</h1><pre>SENUBIA 0.1.2 — PROYECTO COMPLETO CORREGIDO
+Basado en el ZIP adjuntado por Fernando Gambino.
+
+ACTUALIZAR TU INSTALACIÓN EN XAMPP
+
+1. Conservá una copia de la carpeta C:\xampp\htdocs\senubia y de la base de datos.
+2. Extraé EL CONTENIDO de este ZIP directamente dentro de C:\xampp\htdocs\senubia\ y aceptá reemplazar los archivos del código.
+   Este ZIP ya contiene app/, public/, storage/, index.php y .htaccess en su raíz. No crees otra carpeta senubia dentro de la existente.
+3. Conservá tus archivos actuales storage/config.php, storage/installed.lock y storage/private/. NO elimines tu carpeta storage ni borres la base de datos.
+4. Reiniciá Apache desde XAMPP y recargá el navegador con Ctrl+F5.
+5. Abrí http://localhost/senubia/ . Ahora redirige automáticamente a http://localhost/senubia/public/ .
+
+No vuelvas a ejecutar el instalador si ya completaste la instalación. No hace falta importar SQL ni cambiar la contraseña de root para actualizar esta revisión. No uses el inspector para omitir campos o permisos.
+
+QUÉ SE CORRIGIÓ
+
+- Se agregó index.php en la raíz y DirectoryIndex en .htaccess. Antes, Apache devolvía 403 al abrir /senubia/ porque no había archivo de entrada y el listado de carpetas estaba bloqueado.
+- Se corrigieron las dos expresiones incompatibles con PHP 8.2 en app/payments.php y public/file.php.
+- La API prepara un manejo de errores JSON antes de cargar los archivos de la aplicación.
+- El frontend maneja respuestas vacías o no JSON y muestra un mensaje legible.
+- Se conserva la corrección permanente del instalador: contraseña MySQL opcional para un XAMPP cuyo usuario root no tenga clave; contraseña del SuperAdmin obligatoria, mínimo 12 caracteres.
+- Se actualizó la caché PWA y la versión a 0.1.2.
+- Se mantiene la protección de app/, database/ y storage/. No se habilitó el listado de carpetas.
+
+INSTALACIÓN NUEVA LOCAL
+
+1. Extraer el contenido del ZIP dentro de C:\xampp\htdocs\senubia\.
+2. Iniciar Apache y MySQL y crear una base vacía senubia desde phpMyAdmin.
+3. Abrir http://localhost/senubia/ . Sin instalación previa, se abre el asistente.
+4. Completar servidor localhost, puerto 3306 salvo que lo cambiaste, base senubia, usuario root y contraseña vacía si esa es su configuración real.
+5. URL de aplicación: http://localhost/senubia/public .
+6. Copiar la clave de instalación de storage/setup.key y definir la cuenta SuperAdmin.
+
+HOSTINGER
+
+Se conserva la instalación recomendada: contenido de public/ en la raíz pública y app/, database/ y storage/ fuera de ella. Seguir docs/INSTALAR_HOSTINGER.md. La URL y las credenciales son propias de cada entorno.
+
+Si el alojamiento sirve la raíz completa del proyecto, el nuevo index.php también redirige hacia public/. La configuración más segura sigue siendo exponer únicamente public/ y alojar los datos privados fuera de la raíz web.
+
+CONFIGURACIÓN Y DATOS
+
+No se incluyen en este ZIP las credenciales ni el archivo config.php que adjuntaste. Tu archivo original se conservó sin modificaciones durante la revisión. Al actualizar, mantené ese archivo en tu PC junto con installed.lock y los documentos privados existentes. Una instalación nueva crea su propia configuración.
+
+Esta revisión no incorpora sincronización automática de datos entre XAMPP y Hostinger. No modifica el alcance funcional piloto ya documentado.
+
+PRUEBAS DE ESTA REVISIÓN
+
+Entorno Linux aislado, Apache 2.4.71 y PHP-CGI 8.2.32. Se reprodujeron el 403 de raíz y el 500 de API del ZIP original. Se verificaron: redirección 302 desde la raíz corregida, página de aplicación 200, API session JSON 200, bloqueo 403 de archivos privados y acceso al instalador de una copia nueva. Todos los PHP pasan validación de sintaxis y JavaScript pasa comprobación sintáctica.
+
+Esto no significa que se haya ejecutado en tu Windows ni publicado en tu Hostinger. Si aparece otro error, conservar los datos y revisar el registro PHP/Apache, sin compartir config.php ni contraseñas.
+
+SENUBIA Una innovación de Electrónica Gambino
+https://electronicagambino.com/
+</pre><footer>SENUBIA Una innovación de <a href="https://electronicagambino.com/" target="_blank" rel="noopener noreferrer">Electrónica Gambino</a></footer></html>

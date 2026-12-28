@@ -93,7 +93,16 @@ async function api(action, data = null, params = {}) {
       "Sin conexión. Los cambios no se guardaron; volvé a intentar cuando tengas Internet.",
     );
   }
-  const b = await r.json();
+  const responseText = await r.text();
+  let b;
+  try {
+    b = JSON.parse(responseText);
+    if (!b || typeof b !== "object") throw Error("INVALID_JSON");
+  } catch {
+    throw Error(
+      "El servidor devolvió una respuesta no válida (HTTP " + r.status + "). Revisá el registro de errores de PHP. No hace falta borrar la base ni reinstalar.",
+    );
+  }
   if (!r.ok) {
     if (r.status === 401 && action !== "login") await boot();
     throw Error(b.error || "No se pudo completar la operación.");
@@ -410,7 +419,7 @@ function renderShell() {
             .join("");
     }
   $("#root").innerHTML =
-    `<header class="top"><div class="brand">${button("", "menu", "", "iconbtn", "menu")}<img src="./icon.svg" alt="SENUBIA"><div><strong>SENUBIA</strong><small>Sistema Educativo en la Nube con IA</small></div></div><span class="spacer"></span>${state.tenants.length ? `<select id="tenantSelect" class="tenant-select" aria-label="Institución">${state.tenants.map((t) => `<option value="${t.id}" ${Number(t.id) === Number(state.tenant_id) ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}<span class="badge" title="${esc(roleNames())}">${state.user.superadmin ? "SuperAdmin" : esc(state.role_names[state.roles[0]] || "Usuario")}</span><div class="tools"><span class="fullscreen">${button("", "fullscreen", "", "iconbtn", "expand")}</span>${button("", "theme", "", "iconbtn", "moon")}${button("", "go", "notice", "iconbtn", "bell")}${button(state.user.name.substring(0, 1).toUpperCase(), "go", "profile", "avatar")}${button("", "logout", "", "iconbtn", "logout")}</div></header><div class="shell senubia-layout ${localStorage.getItem("senubia-sidebar") === "compact" ? "sidebar-compact" : ""}"><aside id="sitraSidebar">${nav}<div class="aside-bottom"><div class="status"><span class="dot ${navigator.onLine ? "on" : ""}"></span>${navigator.onLine ? "Conectado" : "Sin conexión"}</div><p class="aside-version">SENUBIA 0.1.0 · Piloto</p>${button("Instalar aplicación", "install", "", "nav", "download")}${button("Contraer / Expandir", "collapse", "", "nav", "left")}</div></aside><main><div id="content"></div><footer class="footer">SENUBIA Una innovación de <a href="https://electronicagambino.com/" target="_blank" rel="noopener noreferrer">Electrónica Gambino</a></footer></main></div><nav class="mobile-dock" aria-label="Navegación móvil">${[
+    `<header class="top"><div class="brand">${button("", "menu", "", "iconbtn", "menu")}<img src="./icon.svg" alt="SENUBIA"><div><strong>SENUBIA</strong><small>Sistema Educativo en la Nube con IA</small></div></div><span class="spacer"></span>${state.tenants.length ? `<select id="tenantSelect" class="tenant-select" aria-label="Institución">${state.tenants.map((t) => `<option value="${t.id}" ${Number(t.id) === Number(state.tenant_id) ? "selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : ""}<span class="badge" title="${esc(roleNames())}">${state.user.superadmin ? "SuperAdmin" : esc(state.role_names[state.roles[0]] || "Usuario")}</span><div class="tools"><span class="fullscreen">${button("", "fullscreen", "", "iconbtn", "expand")}</span>${button("", "theme", "", "iconbtn", "moon")}${button("", "go", "notice", "iconbtn", "bell")}${button(state.user.name.substring(0, 1).toUpperCase(), "go", "profile", "avatar")}${button("", "logout", "", "iconbtn", "logout")}</div></header><div class="shell senubia-layout ${localStorage.getItem("senubia-sidebar") === "compact" ? "sidebar-compact" : ""}"><aside id="sitraSidebar">${nav}<div class="aside-bottom"><div class="status"><span class="dot ${navigator.onLine ? "on" : ""}"></span>${navigator.onLine ? "Conectado" : "Sin conexión"}</div><p class="aside-version">SENUBIA 0.1.2 · Piloto</p>${button("Instalar aplicación", "install", "", "nav", "download")}${button("Contraer / Expandir", "collapse", "", "nav", "left")}</div></aside><main><div id="content"></div><footer class="footer">SENUBIA Una innovación de <a href="https://electronicagambino.com/" target="_blank" rel="noopener noreferrer">Electrónica Gambino</a></footer></main></div><nav class="mobile-dock" aria-label="Navegación móvil">${[
       ["home", "Inicio", "home"],
       ["lesson", "Aula", "records"],
       ["notice", "Avisos", "bell"],

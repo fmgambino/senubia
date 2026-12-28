@@ -52,7 +52,7 @@ function settle_payment(int $id, string $method, ?string $mpId = null): void
                 $existing["ends_on"] >= date("Y-m-d") &&
                 (int) $existing["plan_id"] === (int) $p["plan_id"]
             ) {
-                $start = new DateTimeImmutable($existing["ends_on"])->modify(
+                $start = (new DateTimeImmutable($existing["ends_on"]))->modify(
                     "+1 day",
                 );
             }

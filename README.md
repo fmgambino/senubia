@@ -1,4 +1,8 @@
-# SENUBIA 0.1.0 — Primera versión piloto instalable
+# SENUBIA 0.1.2 — Corrección de acceso e inicio
+
+Leé **LEEME_PRIMERO.txt** para actualizar o instalar. Esta distribución conserva el alcance piloto existente.
+
+# SENUBIA 0.1.2 — Primera versión piloto instalable
 
 **Sistema Educativo en la Nube con IA**  
 SENUBIA Una innovación de [Electrónica Gambino](https://electronicagambino.com/)

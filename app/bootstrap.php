@@ -6,7 +6,7 @@ header("X-Content-Type-Options: nosniff");
 header("Referrer-Policy: same-origin");
 header("X-Frame-Options: DENY");
 header(
-    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 );
 header("Cache-Control: no-store");
 ini_set("session.use_strict_mode", "1");

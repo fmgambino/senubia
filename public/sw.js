@@ -1,4 +1,4 @@
-const CACHE = "senubia-static-v0.1.0";
+const CACHE = "senubia-static-v0.1.2";
 const STATIC = [
   "./offline.html",
   "./assets/sitra.css",
