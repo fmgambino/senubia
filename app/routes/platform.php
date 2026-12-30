@@ -2,13 +2,15 @@
 // Controlador platform; incluido únicamente por public/api.php.
 if ($action === "plans") {
     if ($method === "GET") {
-        reply(
-            user()["superadmin"]
-                ? sql("SELECT * FROM plans ORDER BY id")->fetchAll()
-                : sql(
-                    "SELECT * FROM plans WHERE enabled=1 ORDER BY price",
-                )->fetchAll(),
-        );
+        $super=(bool)user()["superadmin"];
+        $plans=$super?sql("SELECT * FROM plans ORDER BY id")->fetchAll():sql("SELECT * FROM plans WHERE enabled=1 ORDER BY price")->fetchAll();
+        foreach($plans as &$p){
+            $cycles=sql("SELECT * FROM snb_billing_cycles WHERE plan_id=?".($super?"":" AND enabled=1")." ORDER BY months",[$p["id"]])->fetchAll();
+            foreach($cycles as &$c){
+                $c["final_price"]=(float)$c["price"]>0?mp_discounted_amount($c):"0.00";
+                if($super)$c["remote_links"]=sql("SELECT environment,status,synced_at FROM snb_mp_plan_links WHERE plan_id=? AND months=?",[$p["id"],$c["months"]])->fetchAll();
+            }unset($c);$p["cycles"]=$cycles;
+        }unset($p);reply($plans);
     }
     super();
     $b = input();
@@ -25,8 +27,7 @@ if ($action === "plans") {
         !is_numeric($price) ||
         $price < 0 ||
         $price > 9999999999 ||
-        $months < 1 ||
-        $months > 24 ||
+        !isset(mp_cycle_names()[$months]) ||
         ($enabled && $price <= 0)
     ) {
         fail(
@@ -62,6 +63,8 @@ if ($action === "plans") {
         );
         $id = (int) db()->lastInsertId();
     }
+    sql("INSERT INTO snb_billing_cycles(plan_id,months,price,currency,discount,enabled) VALUES(?,?,?,'ARS',0,?) ON DUPLICATE KEY UPDATE price=VALUES(price),enabled=VALUES(enabled)",[$id,$months,$price,$enabled]);
+    sql("UPDATE snb_mp_plan_links SET status=CASE WHEN remote_id IS NULL THEN status ELSE 'dirty' END WHERE plan_id=? AND months=?",[$id,$months]);
     audit("plan.saved", ["id" => $id], 0);
     reply(["id" => $id]);
 }
@@ -124,6 +127,7 @@ if ($action === "assign_subscription" && $method === "POST") {
     $b = input();
     $t = (int) ($b["tenant_id"] ?? 0);
     if(!empty(setting("demo:".$t)["created"]))fail("La institución DEMO no admite suscripciones comerciales.");
+    if(sql("SELECT 1 FROM snb_mp_contracts WHERE active_tenant=?",[$t])->fetchColumn())fail("Existe un contrato de débito recurrente vigente. Gestioná el contrato antes de asignar un período manual.",409);
     $p = sql("SELECT * FROM plans WHERE id=?", [
         (int) ($b["plan_id"] ?? 0),
     ])->fetch();

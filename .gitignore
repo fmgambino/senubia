@@ -5,3 +5,12 @@
 /storage/private/*
 *.log
 .env
+/storage/setup.key
+/storage/schema-*.lock
+/storage/schema-*.mutex
+/storage/updates/
+/storage/sessions/
+/storage/qa-*
+/storage/test-password
+*.sql.gz
+*.tar.gz

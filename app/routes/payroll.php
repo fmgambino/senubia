@@ -1,6 +1,7 @@
 <?php
 // Controlador payroll; incluido únicamente por public/api.php.
 if ($action === "payslip_response" && $method === "POST") {
+    if(!module_permission("payslip","read"))fail("Sin permiso para consultar recibos.",403);
     $b = input();
     db()->beginTransaction();
     try {
@@ -30,6 +31,7 @@ if ($action === "payslip_response" && $method === "POST") {
             }
         } else {
             permit(["admin", "hr", "accountant"]);
+            if(!module_permission("payslip","write")){db()->rollBack();fail("Sin permiso para administrar recibos.",403);}
             if (
                 !in_array($response, ["En revisión", "Resuelto"], true) ||
                 $reason === ""
@@ -46,7 +48,7 @@ if ($action === "payslip_response" && $method === "POST") {
         if (
             $proof &&
             !sql(
-                "SELECT id FROM files WHERE id=? AND tenant_id=? AND user_id=?",
+                "SELECT id FROM files WHERE id=? AND tenant_id=? AND user_id=? AND purpose='review'",
                 [$proof, tid(), user()["id"]],
             )->fetch()
         ) {
@@ -81,13 +83,15 @@ if ($action === "payslip_response" && $method === "POST") {
         if (db()->inTransaction()) {
             db()->rollBack();
         }
-        fail($e->getMessage());
+        if(get_class($e)===RuntimeException::class)fail($e->getMessage());
+        throw $e;
     }
     reply(["ok" => true]);
 }
 if ($action === "payslip_replace" && $method === "POST") {
     writable();
     permit(["admin", "hr", "accountant"]);
+    if(!module_permission("payslip","write"))fail("Sin permiso para administrar recibos.",403);
     $b = input();
     $r = resource((int) ($b["id"] ?? 0), "payslip");
     $d = validate("payslip", $b["data"] ?? []);

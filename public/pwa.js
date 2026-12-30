@@ -108,6 +108,14 @@
     installed: standalone,
     registration: () => reg,
   };
+  // Refresh service worker metadata on return to the app, without forced reload.
+  let lastUpdateCheck = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && reg && Date.now() - lastUpdateCheck > 300000) {
+      lastUpdateCheck = Date.now();
+      reg.update().catch(() => {});
+    }
+  });
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker
       .register("./sw.js", { scope: "./", updateViaCache: "none" })

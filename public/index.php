@@ -17,7 +17,7 @@ $base = public_base();
     $base,
     ENT_QUOTES,
     "UTF-8",
-) ?>"><title>SENUBIA · Gestión Educativa</title><link rel="manifest" href="./manifest.php"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./assets/sitra.css"><link rel="stylesheet" href="./assets/senubia.css?v=<?=urlencode(app_version())?>"><script src="./pwa.js" defer></script><script src="./assets/app.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/parity.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/workspace.js?v=<?=urlencode(app_version())?>" defer></script></head>
+) ?>"><title>SENUBIA · Gestión Educativa</title><link rel="manifest" href="./manifest.php"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./assets/sitra.css?v=<?=urlencode(app_version())?>"><link rel="stylesheet" href="./assets/senubia.css?v=<?=urlencode(app_version())?>"><script src="./pwa.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/app.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/parity.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/workspace.js?v=<?=urlencode(app_version())?>" defer></script><script src="./assets/academic.js?v=<?=urlencode(app_version())?>" defer></script></head>
 <body data-portal="<?= htmlspecialchars(
     $portal,
     ENT_QUOTES,

@@ -227,3 +227,57 @@ a:focus-visible {
 .workspace-links{display:flex;gap:10px;flex-wrap:wrap}.workspace-list{padding:0;list-style:none}.workspace-list li{padding:12px 0;border-bottom:1px solid var(--border,#d9e5ec)}
 .stats-bar{display:grid;grid-template-columns:minmax(90px,1fr) 2fr 50px;align-items:center;gap:12px;margin:12px 0;overflow-wrap:anywhere}.stats-bar progress{width:100%;height:16px}
 .filter-grid{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:16px}.filter-grid .field{flex:1;min-width:140px}.notice-unread{border-left:4px solid #08afd0}.notice-text{white-space:pre-wrap;overflow-wrap:anywhere}.stats-status{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.role-directory{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.role-directory .panel{margin:0}.badge-line{display:flex;flex-wrap:wrap;gap:8px}.stat-note{font-size:13px;color:var(--muted)}
+
+/* v0.2.4 · controles comunes de planillas */
+.row-actions{white-space:nowrap;display:table-cell}.row-action{display:inline-flex;align-items:center;gap:.35rem;background:transparent;border:1px solid transparent;color:var(--primary,#075d91);border-radius:7px;padding:6px 8px;font-size:.82rem;cursor:pointer;margin:2px}.row-action:hover{border-color:currentColor;background:rgba(5,93,145,.08)}.row-action.danger{color:#b34850}.row-action .icon{width:17px;height:17px}.row-action:disabled{opacity:.38;cursor:default}.pager024{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px}.pager024 label{display:flex;align-items:center;gap:6px;white-space:nowrap}.pager024 select{min-width:75px}.pager024 input[type=search]{max-width:260px}.filters024{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;padding:12px}.identity024{background:rgba(0,112,160,.07);padding:10px 13px;border-radius:8px}.identity024 p{margin:5px 0;font-size:.84rem}.level024{display:flex;gap:8px;align-items:end}.level024 .field{flex:1}.level024>button{height:40px}.receipt-view024 iframe{width:100%;height:min(62vh,670px);border:1px solid #9cbbcd;border-radius:8px;margin-top:10px}.pdf-download024{display:inline-flex;gap:6px;align-items:center;padding:9px 12px}.grade-grid024{max-height:45vh;overflow:auto}.grade-grid024 table{min-width:100%}.grade-grid024 input{min-width:76px;max-width:200px}.grade-grid024 thead{position:sticky;top:0;z-index:1}.generic024 input{flex:1}.generic024~.tablewrap tr[hidden],.tablewrap tr[hidden]{display:none!important}body.dark .row-action{color:#9cd9ff}body.dark .row-action.danger{color:#ff9da5}
+.grade-nav026{padding:1rem 1.1rem;border-bottom:1px solid var(--border,#dce4e8);display:grid;gap:.8rem}.grade-nav026 .actions{flex-wrap:wrap}.grade-nav026 .actions h3{margin:0 auto 0 0}.grade-window026{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border:1px solid currentColor;border-left-width:5px;border-radius:10px;padding:.75rem 1rem;margin:.45rem 0;background:transparent}.grade-window026 p{margin:.3rem 0}.grade-window026.green{color:#138447}.grade-window026.yellow{color:#a66a00}.grade-window026.red{color:#cf3e39}.grade-window026.scheduled{color:#167a9d}.grade-window026.closed{color:#77848c}.window-clock026{display:grid;gap:.25rem;text-align:right}.window-clock026 span{font-size:1.22rem;font-weight:700;font-variant-numeric:tabular-nums}.grade-window026 small{font-size:.8rem}.grade-nav026 [hidden]{display:none!important}
+.sheet028{border-collapse:separate;border-spacing:0;min-width:2100px}.sheet028 th,.sheet028 td{border:1px solid var(--border,#64748b44);text-align:center;padding:7px;min-width:72px}.sheet028 td:first-child,.sheet028 th:first-child{text-align:left;min-width:180px}.sheet028 input{width:70px;text-align:center;padding:5px}.sheet028 td{font-weight:600}
+/* SENUBIA 0.2.14 */
+#sheet028 table th:first-child,#sheet028 table td:first-child{width:38px!important;min-width:38px!important;max-width:38px!important;padding:4px!important;text-align:center}
+#sheet028 input.pick028,#sheet028 input.all028{width:17px!important;height:17px!important;min-width:0!important;margin:0;accent-color:#1685bc}
+#sheet028 .sheet028 th:nth-child(2),#sheet028 .sheet028 td:nth-child(2){min-width:145px}
+.export0214{display:grid;gap:10px;margin:12px 0}
+.export0214 .export-option0214{display:flex;align-items:center;gap:14px;text-align:left;width:100%;padding:14px;border:1px solid var(--border,#64748b55);border-radius:12px;background:transparent;color:inherit}
+.export-option0214 svg{width:32px;height:32px;flex:none}
+.export-option0214 span{display:grid;gap:3px}.export-option0214 small{font-weight:400;opacity:.8}
+.export-option0214.csv svg{color:#1688bd}.export-option0214.excel svg{color:#22a06b}.export-option0214.pdf svg{color:#e05252}
+.export-option0214:hover{background:#1685bc15}
+/* Libreta docente 0.2.16 */
+#sheet028 .notebookwrap0216{max-width:100%;overflow-x:auto}
+#sheet028 .notebook0216{width:100%;min-width:690px;table-layout:fixed;border-collapse:collapse}
+#sheet028 .notebook0216 th:nth-child(2){width:135px}
+#sheet028 .notebook0216 th,#sheet028 .notebook0216 td{white-space:normal;overflow-wrap:anywhere;vertical-align:top;padding:9px}
+#sheet028 .activities0216{display:grid;gap:7px;min-width:0}
+#sheet028 .activity0216{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;white-space:normal;text-align:left;padding:8px}
+#sheet028 .activitytext0216{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+#sheet028 .activitytext0216 small{font-size:.75rem;opacity:.8}
+#sheet028 .activity0216 b{flex:none;font-size:1.05rem}
+#sheet028 .add0216{width:100%;white-space:normal;padding:7px}
+@media(max-width:700px){
+#sheet028 .notebookwrap0216{overflow:visible}
+#sheet028 .notebook0216,#sheet028 .notebook0216 tbody{display:block;min-width:0;width:100%}
+#sheet028 .notebook0216 thead{display:block}
+#sheet028 .notebook0216 thead tr{display:flex;align-items:center}
+#sheet028 .notebook0216 thead th:nth-child(n+3){display:none}
+#sheet028 .notebook0216 tbody tr{display:grid;grid-template-columns:38px minmax(0,1fr);border:1px solid var(--border,#64748b55);border-radius:12px;margin:10px 0;padding:8px}
+#sheet028 .notebook0216 tbody td{display:block;width:auto;min-width:0;max-width:none;border:0}
+#sheet028 .notebook0216 tbody td[data-category]{grid-column:1/-1;border-top:1px solid var(--border,#64748b44)}
+#sheet028 .notebook0216 tbody td[data-category]::before{content:attr(data-category);display:block;font-weight:700;margin:4px 0 9px}
+#sheet028 .notebook0216 .student0216{font-weight:700}
+}
+.prev028,.next028{font-size:1.3rem;line-height:1;font-weight:500}
+.attList0220{display:grid;gap:8px;margin:12px 0}.attRow0220{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px;border:1px solid var(--border,#64748b55);border-radius:10px}.attRow0220 input{width:18px;height:18px;accent-color:#1685bc}.attRow0220 span{overflow-wrap:anywhere}
+.attFilters0221{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}.attFilters0221>input{flex:1;min-width:150px}.attFilters0221 #attHistoryFilters0221:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}.attFilters0221 label{display:grid;gap:4px;flex:1;min-width:110px}.attFilters0221 input,.attFilters0221 select{max-width:100%;min-width:0}
+.attCard0223{display:grid;gap:9px;padding:12px;border:1px solid #64748b66;border-radius:12px}.attHead0223,.attControls0223{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.attCard0223 input[type=checkbox]{width:18px;height:18px}.attCard0223>label{display:grid;gap:5px}.attBadge0223{display:inline-block;padding:5px 8px;border-radius:7px;font-weight:700;background:var(--att-bg);color:var(--att-fg);border:1px solid var(--att-fg)}.att-presente{--att-bg:#d1fae5;--att-fg:#166534}.att-ausente{--att-bg:#fee2e2;--att-fg:#b91c1c}.att-tardanza{--att-bg:#fef3c7;--att-fg:#92400e}.att-justificada{--att-bg:#e0f2fe;--att-fg:#0369a1}
+
+/* 0.2.27 Libreta docente: separate revision-aware edit and delete controls. */
+#sheet028 .activity-row027{display:flex;align-items:stretch;gap:5px;min-width:0}
+#sheet028 .activity-row027 .activity0216{flex:1;min-width:0}
+#sheet028 .activity-delete027{flex:0 0 38px;min-height:38px;justify-content:center;align-self:stretch;padding:6px;margin:0;border:1px solid var(--border,#64748b44);border-radius:8px}
+#sheet028 .activity-delete027 svg{width:18px;height:18px}
+#sheet028 .activity-row027 button:disabled{opacity:.48;cursor:not-allowed}
+#sheet028 .activities0216 small{overflow-wrap:anywhere}
+#sheet028 .sheet028 input[data-i]{width:66px;max-width:100%;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
+#sheet028 .tablewrap{max-width:100%;overflow-x:auto}
+#sheet028 .grade-clear027,.grade-grid024 .grade-clear027{min-width:0;width:18px;height:18px}
+@media(max-width:700px){#sheet028 .activity-delete027{flex-basis:44px;min-height:44px}#sheet028 .activity-row027 .activity0216{min-height:44px}#sheet028 .notebookwrap0216{overflow:visible}}

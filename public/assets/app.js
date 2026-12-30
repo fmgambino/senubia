@@ -42,10 +42,10 @@ const $ = (s) => document.querySelector(s),
           "'": "&#39;",
         })[c],
     ),
-  money = (v) =>
+  money = (v,currency="ARS") =>
     Number(v || 0).toLocaleString("es-AR", {
       style: "currency",
-      currency: "ARS",
+      currency,
     });
 const icon = (k) =>
   `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k] || paths.records}"/></svg>`;
@@ -80,9 +80,9 @@ async function api(action, data = null, params = {}) {
       cache: "no-store",
       headers:
         data === null
-          ? { "X-Tenant-ID": String(state?.tenant_id || "") }
+          ? { "X-Tenant-ID": String(state?.tenant_id ?? 0) }
           : {
-              "X-Tenant-ID": String(state?.tenant_id || ""),
+              "X-Tenant-ID": String(state?.tenant_id ?? 0),
               "Content-Type": "application/json",
               "X-CSRF-Token": state?.csrf || "",
             },
@@ -160,7 +160,7 @@ async function upload(file, purpose = "material") {
   fd.append("scope", scope);
   const r = await fetch("./file.php", {
     method: "POST",
-    headers: { "X-CSRF-Token": state.csrf },
+    headers: { "X-CSRF-Token": state.csrf, "X-Tenant-ID": String(state.tenant_id ?? 0) },
     body: fd,
   });
   const d = await r.json();
@@ -234,6 +234,7 @@ const groups = [
 function visible(k) {
   if(k==="record"||k==="records")return false;
   if (state.user.superadmin) return true;
+  if(k==="settings"||k==="integrations")return false;
   if(state.modules[k]&&state.permissions&&!has("admin")){const enabled=state.roles.some(r=>!state.permissions[r]?.[k]||state.permissions[r][k].read);if(!enabled)return false;}
   const r = state.roles;
   const map = {
@@ -327,6 +328,16 @@ function visible(k) {
     ["notice", "event", "profile", "home"].includes(k)
   );
 }
+function navKey0215(suffix='route'){
+ return 'senubia-nav:'+String(state?.user?.id||0)+':'+String(state?.tenant_id||0)+':'+suffix;
+}
+function navRead0215(suffix='route'){try{return sessionStorage.getItem(navKey0215(suffix))}catch{return null}}
+function navWrite0215(value,suffix='route'){try{sessionStorage.setItem(navKey0215(suffix),value)}catch{}}
+function restoreRoute0215(){
+ const k=navRead0215();
+ const known=['home','plans','institutions','payments','platformpayments','billing','paymentconfig','platformconfig','users','audit','migration','settings','integrations','shield','chat','statistics','notice','profile'];
+ return k&&(Object.prototype.hasOwnProperty.call(state.modules||{},k)||known.includes(k))&&(state.user.superadmin||visible(k))?k:'home';
+}
 async function boot() {
   state = await api("session");
   if (PORTAL_SLUG) {
@@ -344,18 +355,20 @@ async function boot() {
     state = await api("session");
   }
   renderShell();
-  await go("home");
+  await go(restoreRoute0215());
   window.SENUBIA_PWA?.offer();
   mountParityTools();
   const resetToken=new URLSearchParams(location.search).get("reset");if(resetToken)passwordReset(resetToken);
   const p = new URLSearchParams(location.search);
   if (p.get("payment") && state.tenant_id) {
+    const order = p.get("order_id");
     const mp = p.get("payment_id") || p.get("collection_id");
-    if (mp) {
+    if (order || mp) {
       try {
         await api("verify_payment", {
           id: Number(p.get("payment")),
-          mp_payment_id: mp,
+          mp_order_id: order || "",
+          mp_payment_id: mp || "",
         });
         toast("Estado de pago consultado en Mercado Pago.");
       } catch (e) {
@@ -473,6 +486,7 @@ async function go(k) {
     else throw Error("Tu cuenta necesita una institución asignada.");
   }
   route = k;
+  navWrite0215(k);
   page = 1;
   query = "";
   $("#sitraSidebar")?.classList.remove("open");
@@ -555,10 +569,14 @@ function cellValue(key, value, spec) {
   if (type === "bool") return value ? "Sí" : "No";
   if (type === "money") return money(value);
   if (type === "file") return linkFile(value);
-  if (type === "url")
-    return value
-      ? `<a href="${esc(value)}" target="_blank" rel="noopener">Abrir enlace</a>`
-      : "—";
+  if (type === "url") {
+    // Legacy imported URLs may predate the server-side HTTPS validation.
+    try {
+      const url = new URL(String(value ?? ""));
+      if (url.protocol !== "https:") return "—";
+      return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">Abrir enlace</a>`;
+    } catch { return "—"; }
+  }
   if (reference[type]) return esc(labelOf(type, value));
   return esc(value || "—");
 }
@@ -798,28 +816,66 @@ async function receiptResponse(id, type) {
     "Confirmar",
   );
 }
+let subscriptionOverviewRows=[];
+const billingCycles = [[1,"Mensual"],[3,"Trimestral"],[6,"Semestral"],[12,"Anual"]];
+const subscriptionLabels={pending:"Pendiente",active:"Activa",expired:"Vencida",suspended:"Suspendida",cancelled:"Cancelada",authorized:"Autorizada",paused:"Suspendida",creating:"En preparación",approved:"Pago aprobado",rejected:"Pago rechazado",paid:"Pago aprobado",refunded:"Reembolsado",charged_back:"Contracargo",recycling:"Reintento de cobro",scheduled:"Programado",processed:"Procesado",review:"En revisión",in_process:"Procesando"};
+function billLabel(s){return subscriptionLabels[s]||s||"—"}
+function billAmount(v,c){return money(v,c||"ARS")+" "+esc(c||"ARS")}
+function subscriptionActions(r,platform){
+  if(!r.contract_id)return "";
+  const arg=r.contract_id+":";
+  let a=button("Consultar","manageSubscription",arg+"sync","link","refresh");
+  if(r.contract_status==="authorized")a+=button("Pausar","manageSubscription",arg+"pause","link");
+  if(r.contract_status==="paused")a+=button("Reactivar","manageSubscription",arg+"resume","link");
+  if(r.contract_status!=="cancelled")a+=button("Cancelar","manageSubscription",arg+"cancel","link");
+  return a;
+}
+function subscriptionTableRows(list,platform){
+  return list.map(r=>'<tr><td>'+esc(r.tenant_name)+'</td><td>'+esc(r.contract_plan||r.plan_name||"Sin plan")+'</td><td>'+esc(billingCycles.find(x=>x[0]===Number(r.months))?.[1]||"Manual")+'</td><td>'+esc(r.amount!=null?billAmount(r.amount,r.currency):"—")+'</td><td><span class="tag '+(r.display_status==="active"?"done":"")+'">'+esc(billLabel(r.display_status))+'</span><br><small>'+esc(billLabel(r.contract_status))+' · '+esc(billLabel(r.payment_status))+'</small></td><td>'+esc(r.last_paid_at||"—")+'</td><td>'+esc(r.next_debit_at||r.ends_on||"—")+'</td><td>'+subscriptionActions(r,platform)+button("Historial","subscriptionHistory",r.tenant_id,"link","records")+'</td></tr>').join("")||'<tr><td colspan="8">Sin instituciones para estos filtros.</td></tr>';
+}
+function filteredSubscriptions(){
+  const q=($("#subscriptionSearch")?.value||"").toLocaleLowerCase(),f=$("#subscriptionStatus")?.value||"";
+  return subscriptionOverviewRows.filter(r=>(!f||r.display_status===f)&&[r.tenant_name,r.plan_name,r.contract_plan,billLabel(r.display_status)].join(" ").toLocaleLowerCase().includes(q));
+}
+function billingExport(rows,name){
+ const cols=["tenant_name","contract_plan","plan_name","months","amount","currency","display_status","contract_status","payment_status","last_paid_at","next_debit_at","ends_on","method","created_at","paid_at","invoice_id","debit_date","coverage_end"];
+ const cell=v=>{let x=String(v??"");if(/^[=+@\-]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"'};
+ const csv=cols.map(cell).join(",")+"\r\n"+rows.map(r=>cols.map(k=>cell(r[k])).join(",")).join("\r\n");
+ const url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+}
 async function planPage() {
-  rows = await api("plans");
-  $("#content").innerHTML =
-    heading(
-      "Planes de suscripción",
-      "El cupo se aplica sobre alumnos activos únicos. Los precios se configuran en ARS.",
-      button("Crear plan", "editPlan", "new", "primary", "plus"),
-    ) +
-    `<div class="cards plans">${rows.map((p) => `<section class="card"><h2>${esc(p.name)}</h2><p>${p.max_students ? "Hasta " + p.max_students + " alumnos" : "Cupo sin límite · configurable"}</p><div class="plan-price">${money(p.price)}</div><p>Cada ${p.months} mes(es)</p><p class="tag ${p.enabled ? "done" : ""}">${Number(p.enabled) ? "Publicado" : "Sin publicar"}</p><p>${button("Editar", "editPlan", p.id)}</p></section>`).join("")}</div><section class="panel"><p>Las suscripciones se pagan por período mediante transferencia o Mercado Pago. Esta versión no realiza débitos automáticos ni prorrateos. El SuperAdmin también puede asignar períodos manualmente con registro de auditoría.</p></section>`;
+  [rows,subscriptionOverviewRows]=await Promise.all([api("plans"),api("subscription_overview",null,{scope:"platform"})]);
+  const cards=rows.map(p=>'<section class="card"><h2>'+esc(p.name)+'</h2><p>'+esc(p.max_students?"Hasta "+p.max_students+" alumnos":"Cupo sin límite · configurable")+'</p><p class="tag '+(Number(p.enabled)?"done":"")+'">'+(Number(p.enabled)?"Publicado":"Sin publicar")+'</p>'+billingCycles.map(([m,label])=>{const c=(p.cycles||[]).find(x=>Number(x.months)===m);return '<div class="permission-line"><span><strong>'+label+'</strong><br>'+ (c?esc(billAmount(c.final_price,c.currency))+(Number(c.discount)>0?' · '+esc(c.discount)+'% OFF':'')+' · '+(Number(c.enabled)?'Activo':'Inactivo'):'Sin precio configurado')+'</span><span>'+button("Configurar","editBillingCycle",p.id+":"+m,"link","edit")+(c&&Number(c.enabled)&&Number(p.enabled)&&c.currency==="ARS"?button("Sincronizar MP","syncMPPlan",p.id+":"+m,"link","refresh"):"")+'</span></div>'}).join("")+'<p>'+button("Editar plan","editPlan",p.id)+'</p></section>').join("");
+  $("#content").innerHTML=heading("Planes y suscripciones","Cupos de alumnos. Configurá cada ciclo, moneda y descuento sin modificar contratos ya autorizados.",button("Crear plan","editPlan","new","primary","plus"))+'<div class="cards plans">'+cards+'</div><section class="panel tablepanel"><h2>Instituciones suscriptas</h2><p>Los débitos automáticos solo se autorizan en el checkout oficial de Mercado Pago. También podés asignar períodos manuales o revisar transferencias.</p><div class="sitra-actions"><label class="field">Buscar institución<input id="subscriptionSearch" type="search" placeholder="Nombre o plan"></label>'+select("subscription_status","Estado",[["","Todos"],["active","Activa"],["pending","Pendiente"],["expired","Vencida"],["suspended","Suspendida"],["cancelled","Cancelada"]],"")+'<button class="secondary" id="exportSubscriptions">'+icon("download")+' Exportar CSV</button></div><div class="tablewrap"><table><thead><tr><th>Institución</th><th>Plan</th><th>Ciclo</th><th>Importe</th><th>Estado / pago</th><th>Último pago</th><th>Próximo débito / vencimiento</th><th>Acciones</th></tr></thead><tbody id="subscriptionRows">'+subscriptionTableRows(subscriptionOverviewRows,true)+'</tbody></table></div></section>';
+  const status=$('select[name="subscription_status"]');status.id="subscriptionStatus";
+  const update=()=>$("#subscriptionRows").innerHTML=subscriptionTableRows(filteredSubscriptions(),true);
+  $("#subscriptionSearch").oninput=update;status.onchange=update;
+  $("#exportSubscriptions").onclick=()=>billingExport(filteredSubscriptions(),"SENUBIA-suscripciones.csv");
 }
 function editPlan(id) {
-  const p = rows.find((x) => String(x.id) === String(id)) || {};
-  showModal(
-    "Plan de suscripción",
-    `<form id="editForm">${field("name", "Nombre", p.name || "", "text", true)}${field("max_students", "Máximo de alumnos activos (vacío = sin límite)", p.max_students ?? "", "number")}${field("price", "Precio ARS por período", p.price || 0, "number", true)}${field("months", "Duración en meses", p.months || 1, "number", true)}${check("enabled", "Publicar plan para contratación", Number(p.enabled) === 1)}</form>`,
-    async () => {
-      await api("plans", { ...formValues(), id: p.id });
-      toast("Plan guardado.");
-      await go("plans");
-    },
-  );
+  const p=rows.find(x=>String(x.id)===String(id))||{};
+  showModal("Plan de suscripción",'<form id="editForm">'+field("name","Nombre",p.name||"","text",true)+field("max_students","Máximo de alumnos activos (vacío = sin límite)",p.max_students??"","number")+field("price","Precio base del ciclo predeterminado",p.price||0,"number",true)+select("months","Ciclo predeterminado",billingCycles,p.months||1)+check("enabled","Publicar plan para contratación",Number(p.enabled)===1)+'</form>',async()=>{await api("plans",{...formValues(),id:p.id});toast("Plan guardado.");await go("plans")});
 }
+function editBillingCycle(arg){
+ const [id,m]=arg.split(":").map(Number),p=rows.find(x=>Number(x.id)===id),c=p?.cycles?.find(x=>Number(x.months)===m)||{};
+ showModal("Configurar "+(billingCycles.find(x=>x[0]===m)?.[1]||"ciclo"),'<form id="editForm">'+field("price","Precio por período",c.price??"","number",true)+select("currency","Moneda",["ARS","USD","EUR","BRL","CLP","COP","MXN","UYU","PEN"].map(v=>[v,v]),c.currency||"ARS")+field("discount","Descuento (%)",c.discount||0,"number",true)+check("enabled","Ofrecer este ciclo",Number(c.enabled)===1)+'<p>Los importes no cambian contratos existentes. Checkout recurrente de Mercado Pago Argentina en ARS; otras monedas por transferencia según la cuenta receptora.</p></form>',async()=>{const r=await api("billing_cycle",{plan_id:id,months:m,...formValues()});toast("Ciclo guardado. Precio final: "+r.final_price);await go("plans")});
+}
+function syncMPPlan(arg){
+ const [plan_id,months]=arg.split(":").map(Number);
+ showModal("Sincronizar plan con Mercado Pago",'<form id="editForm">'+select("environment","Entorno",[["production","Producción"],["test","Prueba"]],"production")+check("confirmed","Confirmo la creación o actualización del plan remoto")+'<p>Esta operación sincroniza la plantilla recurrente; no crea suscripciones de clientes ni realiza cobros. Cada institución debe autorizar su propio contrato.</p></form>',async()=>{const b=formValues();if(!b.confirmed)throw Error("Confirmá la operación.");await api("mp_plan_sync",{plan_id,months,...b});toast("Plan sincronizado.");await go("plans")});
+}
+async function subscriptionHistory(id){
+ const platform=route==="plans",data=await api("subscription_history",null,{tenant_id:id,scope:platform?"platform":"tenant"});
+ const p=data.payments.map(x=>'<tr><td>'+esc(x.created_at)+'</td><td>'+esc(billAmount(x.amount,x.currency))+'</td><td>'+esc(billLabel(x.status))+'</td><td>'+esc(x.method||"—")+'</td><td>'+esc(x.paid_at||"—")+'</td></tr>').join("")||'<tr><td colspan="5">Sin pagos.</td></tr>';
+ const c=data.charges.map(x=>'<tr><td>'+esc(x.debit_date||"—")+'</td><td>'+esc(billAmount(x.amount,x.currency))+'</td><td>'+esc(billLabel(x.invoice_status))+'</td><td>'+esc(billLabel(x.payment_status))+'</td><td>'+esc(x.environment)+'</td><td>'+esc(x.coverage_end||"—")+'</td></tr>').join("")||'<tr><td colspan="6">Sin facturas recurrentes.</td></tr>';
+ showModal("Historial de suscripción",'<button type="button" class="secondary" id="billingHistoryCSV">'+icon("download")+' Exportar CSV</button><h3>Pagos y transferencias</h3><div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Importe</th><th>Estado</th><th>Método</th><th>Acreditado</th></tr></thead><tbody>'+p+'</tbody></table></div><h3>Facturas recurrentes Mercado Pago</h3><div class="tablewrap"><table><thead><tr><th>Débito</th><th>Importe</th><th>Factura</th><th>Pago</th><th>Entorno</th><th>Período hasta</th></tr></thead><tbody>'+c+'</tbody></table></div>');
+ $("#billingHistoryCSV").onclick=()=>billingExport([...data.payments,...data.charges],"SENUBIA-historial-"+id+".csv");
+}
+function manageSubscription(arg){
+ const [id,operation]=arg.split(":");const platform=route==="plans";const label={sync:"Consultar",pause:"Pausar",resume:"Reactivar",cancel:"Cancelar"}[operation]||"Gestionar";
+ showModal(label+" suscripción",'<p>'+(operation==="sync"?"Se consultará el contrato y sus facturas. No se inicia ningún cobro.":"La operación modifica los próximos débitos del contrato en Mercado Pago. No acredita pagos ni elimina el historial.")+'</p><form id="editForm">'+(operation==="sync"?"":check("confirmed","Confirmo "+label.toLocaleLowerCase()+" los próximos débitos"))+'</form>',async()=>{const b=formValues();if(operation!=="sync"&&!b.confirmed)throw Error("Confirmá el cambio.");const r=await api("mp_subscription_action",{id:Number(id),operation,confirmed:true},{scope:platform?"platform":"tenant"});toast("Mercado Pago: "+billLabel(r.status)+(r.payment_status?" · "+billLabel(r.payment_status):""));await go(route)},"Confirmar");
+}
+
 async function institutionPage() {
   rows = await api("tenants");
   $("#content").innerHTML =
@@ -879,16 +935,41 @@ async function assignPlan(id) {
     },
   );
 }
-async function billingPage() {
-  const [plans, d] = await Promise.all([api("plans"), api("dashboard")]);
-  $("#content").innerHTML =
-    heading(
-      "Mi suscripción",
-      "El servicio se renueva por período. Podés pagar con transferencia o Mercado Pago.",
-    ) +
-    `<section class="panel"><h2>${esc(d.subscription?.name || "Sin plan asignado")}</h2><p>${d.students_active ?? "—"} alumnos activos · Vigencia hasta ${esc(d.subscription?.ends_on || "—")}</p></section><div class="cards plans">${plans.map((p) => `<section class="card"><h2>${esc(p.name)}</h2><p>${p.max_students ? "Hasta " + p.max_students + " alumnos" : "Sin límite de alumnos configurado"}</p><div class="plan-price">${money(p.price)}</div><p>Por ${p.months} mes(es)</p>${has("admin", "accountant") ? button("Contratar / Renovar", "buyPlan", p.id, "primary") : ""}</section>`).join("") || "<p>El proveedor todavía no publicó los precios de los planes.</p>"}</div>`;
+async function billingPage(){
+  const [plans,d,summary]=await Promise.all([api("plans"),api("dashboard"),has("admin","accountant")?api("subscription_overview",null,{scope:"tenant"}):Promise.resolve([])]);
+  const sub=summary[0];
+  $("#content").innerHTML=heading("Mi suscripción","Renová por transferencia o autorizá el débito recurrente en el checkout oficial de Mercado Pago.")+
+   '<section class="panel"><h2>'+esc(d.subscription?.name||"Sin plan asignado")+'</h2><p>'+esc(d.students_active??"—")+' alumnos activos · Vigencia hasta '+esc(d.subscription?.ends_on||"—")+'</p>'+
+   (sub?'<p>Estado: <strong>'+esc(billLabel(sub.display_status))+'</strong> · '+esc(billLabel(sub.payment_status))+'</p><p>Último pago: '+esc(sub.last_paid_at||"—")+' · Próximo débito: '+esc(sub.next_debit_at||"—")+'</p>'+subscriptionActions(sub,false)+button("Historial","subscriptionHistory",sub.tenant_id,"secondary"):"")+'</section><div class="cards plans">'+
+   (plans.map(p=>'<section class="card"><h2>'+esc(p.name)+'</h2><p>'+esc(p.max_students?"Hasta "+p.max_students+" alumnos":"Sin límite de alumnos configurado")+'</p>'+((p.cycles||[]).filter(c=>Number(c.enabled)).map(c=>'<div class="permission-line"><span><strong>'+esc(billingCycles.find(x=>x[0]===Number(c.months))?.[1]||c.months+" meses")+'</strong><br>'+esc(billAmount(c.final_price,c.currency))+(Number(c.discount)>0?' · '+esc(c.discount)+'% OFF':'')+'</span>'+(has("admin","accountant")?button("Contratar","buyPlan",p.id+":"+c.months,"primary"):"")+'</div>').join("")||'<p>Sin ciclos publicados.</p>')+'</section>').join("")||'<p>El proveedor todavía no publicó los precios de los planes.</p>')+'</div>';
 }
+let mpEnvironment="production";
+async function recurringConfig(){
+  scope="platform";
+  const [settings,banks]=await Promise.all([api("payment_settings",null,{scope:"platform",environment:mpEnvironment}),api("banks",null,{scope:"platform"})]);
+  rows=banks;
+  const bankRows=banks.map(b=>'<tr><td>'+(b.logo_file_id?'<img class="logo-bank" src="./file.php?id='+Number(b.logo_file_id)+'" alt="'+esc(b.bank)+'">':icon("office"))+'</td><td>'+esc(b.bank)+'</td><td>'+esc(b.holder)+'</td><td>'+esc(b.cbu)+'</td><td>'+esc(b.alias)+'</td><td>'+(Number(b.active)?"Activa":"Inactiva")+'</td><td>'+button("Editar","editBank",b.id,"link")+'</td></tr>').join("");
+  const credentialFields=[["public_key","Public Key"],["access_token","Access Token"],["application_id","Application ID (opcional)"],["client_id","Client ID OAuth (opcional)"],["client_secret","Client Secret OAuth (opcional)"],["webhook_secret","Secret de Webhooks"]];
+  $("#content").innerHTML=heading("Cobros de SENUBIA","Suscripciones recurrentes de Mercado Pago y transferencias bancarias.")+
+   '<section class="panel"><h2>Transferencias bancarias</h2>'+button("Agregar cuenta bancaria","editBank","new","primary","plus")+'<div class="tablewrap"><table><thead><tr><th>Logo</th><th>Banco</th><th>Titular</th><th>CBU / CVU</th><th>Alias</th><th>Estado</th><th></th></tr></thead><tbody>'+bankRows+'</tbody></table></div></section>'+
+   '<section class="panel"><img class="payment-logo" src="./assets/mercadopago.png" alt="Mercado Pago"><h2>Mercado Pago · Suscripciones</h2>'+select("mp_environment","Entorno",[["production","Producción"],["test","Prueba"]],mpEnvironment)+
+   '<form id="mpForm">'+credentialFields.map(([f,label])=>field(f,label+(settings["has_"+f]?" (configurado; vacío conserva)":"") ,"","password")).join("")+check("enabled","Habilitar contratos de este entorno",settings.enabled)+
+   '<p>Última validación: '+esc(settings.validated_at||"Sin validar")+'</p><p>Webhook HTTPS (Planes y suscripciones + Pagos):</p><p class="record-body">'+esc(settings.webhook)+'</p><p class="page-note">Usá las credenciales de la aplicación de Suscripciones en su entorno correcto. El Access Token y el secreto se cifran; nunca se devuelven al navegador. La validación consulta /preapproval y /preapproval_plan, sin efectuar cobros. El entorno Prueba solo está disponible para SuperAdmin y no activa instituciones.</p><button class="primary">Guardar y validar</button><p id="mpError" class="form-error" role="alert"></p></form></section>';
+  $('select[name="mp_environment"]').onchange=async ev=>{mpEnvironment=ev.target.value;await recurringConfig()};
+  for(const input of $("#mpForm").querySelectorAll('input[type="password"]'))input.autocomplete="new-password";
+  $("#mpForm").onsubmit=async ev=>{ev.preventDefault();const form=ev.target,submit=form.querySelector("button"),err=form.querySelector("#mpError");const b=Object.fromEntries(new FormData(form));b.enabled=form.elements.enabled.checked;submit.disabled=true;submit.textContent="Validando Suscripciones…";err.textContent="";
+   try{await api("payment_settings",b,{scope:"platform",environment:mpEnvironment});for(const input of form.querySelectorAll('input[type="password"]'))input.value="";toast(b.enabled?"Conexión de Suscripciones validada sin cobros.":"Contratos nuevos deshabilitados.");if(form.isConnected)await recurringConfig()}
+   catch(e){err.textContent=e.message}finally{submit.disabled=false;submit.textContent="Guardar y validar"}};
+}
+function checkoutRecurring(arg){
+ const [id,environment]=String(arg).split(":");const p=rows.find(x=>String(x.id)===id);
+ showModal("Autorizar suscripción recurrente",'<form id="editForm"><p>'+esc(p?billAmount(p.amount,p.currency):"")+' por el ciclo contratado. Mercado Pago solicitará el consentimiento y el medio de pago en su propio checkout.</p>'+
+   (environment==="test"?'<p><strong>Entorno de prueba:</strong> no activa la institución ni registra ingresos reales. Usá únicamente las cuentas de prueba de la aplicación.</p>':'<p>El titular podrá gestionar la pausa o cancelación de próximos débitos.</p>')+
+   check("recurring_consent","Quiero continuar al checkout y autorizar los débitos recurrentes")+'</form>',async()=>{const b=formValues();if(!b.recurring_consent)throw Error("Confirmá el consentimiento.");const r=await api("checkout",{id:Number(id),environment:environment||"production",recurring_consent:true});location.assign(r.url)},"Continuar a Mercado Pago");
+}
+
 async function paymentConfig(platform = false) {
+  if(platform)return recurringConfig();
   scope = platform ? "platform" : "tenant";
   const [settings, banks] = await Promise.all([
     api("payment_settings", null, { scope }),
@@ -902,16 +983,29 @@ async function paymentConfig(platform = false) {
         ? "Cuentas para cobrar las suscripciones de las instituciones."
         : "Cuentas propias de la institución para cobrar las cuotas de sus alumnos.",
     ) +
-    `<section class="panel"><h2>Transferencias bancarias</h2>${button("Agregar cuenta bancaria", "editBank", "new", "primary", "plus")}<div class="tablewrap"><table><thead><tr><th>Logo</th><th>Banco</th><th>Titular</th><th>CBU / CVU</th><th>Alias</th><th>Estado</th><th></th></tr></thead><tbody>${banks.map((b) => `<tr><td>${b.logo_file_id ? `<img class="logo-bank" src="./file.php?id=${b.logo_file_id}" alt="${esc(b.bank)}">` : icon("office")}</td><td>${esc(b.bank)}</td><td>${esc(b.holder)}</td><td>${esc(b.cbu)}</td><td>${esc(b.alias)}</td><td>${Number(b.active) ? "Activa" : "Inactiva"}</td><td>${button("Editar", "editBank", b.id, "link")}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><img class="payment-logo" src="./assets/mercadopago.png" alt="Mercado Pago"><h2>Mercado Pago</h2><form id="mpForm">${field("token", settings.has_token ? "Access Token (configurado; vacío conserva el actual)" : "Access Token", "", "password")}${field("secret", settings.has_secret ? "Secreto Webhook (configurado; vacío conserva el actual)" : "Secreto Webhook", "", "password")}${check("enabled", "Habilitar Mercado Pago", settings.enabled)}<p>URL de Webhook para eventos de pagos:</p><p class="record-body">${esc(settings.webhook)}</p><p class="page-note">Las credenciales se guardan cifradas en el servidor. Configurá una aplicación Checkout Pro vía Preferences y probá con cuentas de prueba antes de habilitar cobros reales.</p><button class="primary">Guardar configuración</button><p id="mpError" class="form-error"></p></form></section>`;
+    `<section class="panel"><h2>Transferencias bancarias</h2>${button("Agregar cuenta bancaria", "editBank", "new", "primary", "plus")}<div class="tablewrap"><table><thead><tr><th>Logo</th><th>Banco</th><th>Titular</th><th>CBU / CVU</th><th>Alias</th><th>Estado</th><th></th></tr></thead><tbody>${banks.map((b) => `<tr><td>${b.logo_file_id ? `<img class="logo-bank" src="./file.php?id=${b.logo_file_id}" alt="${esc(b.bank)}">` : icon("office")}</td><td>${esc(b.bank)}</td><td>${esc(b.holder)}</td><td>${esc(b.cbu)}</td><td>${esc(b.alias)}</td><td>${Number(b.active) ? "Activa" : "Inactiva"}</td><td>${button("Editar", "editBank", b.id, "link")}</td></tr>`).join("")}</tbody></table></div></section><section class="panel"><img class="payment-logo" src="./assets/mercadopago.png" alt="Mercado Pago"><h2>Mercado Pago</h2><form id="mpForm">${field("token", settings.has_token ? "Access Token (configurado; vacío conserva el actual)" : "Access Token", "", "password")}${field("secret", settings.has_secret ? "Secreto Webhook (configurado; vacío conserva el actual)" : "Secreto Webhook", "", "password")}${check("enabled", "Habilitar Mercado Pago", settings.enabled)}<p>Webhook (evento Order de Mercado Pago):</p><p class="record-body">${esc(settings.webhook)}</p><p class="page-note">Las credenciales se guardan cifradas en el servidor. Integración Checkout Pro · API de Orders. Copiá el Access Token de Producción (no la Public Key) desde la aplicación de Checkout Pro con API de Orders y el secreto de firma desde Webhooks, evento Order. Al habilitar Mercado Pago, SENUBIA verifica el acceso mediante una consulta de solo lectura, sin iniciar cobros.</p><button class="primary">Guardar configuración</button><p id="mpError" class="form-error"></p></form></section>`;
+  for (const input of $("#mpForm").querySelectorAll('input[type="password"]')) input.autocomplete = "new-password";
   $("#mpForm").onsubmit = async (ev) => {
     ev.preventDefault();
-    const b = Object.fromEntries(new FormData(ev.target));
-    b.enabled = ev.target.elements.enabled.checked;
+    const form = ev.target;
+    const submit = form.querySelector("button");
+    const error = form.querySelector("#mpError");
+    const b = Object.fromEntries(new FormData(form));
+    b.enabled = form.elements.enabled.checked;
+    error.textContent = "";
+    submit.disabled = true;
+    submit.textContent = b.enabled ? "Validando conexión con Mercado Pago…" : "Guardando…";
     try {
-      await api("payment_settings", b, { scope });
-      toast("Configuración guardada.");
+      await api("payment_settings", b, { scope: platform ? "platform" : "tenant" });
+      form.elements.token.value = "";
+      form.elements.secret.value = "";
+      toast(b.enabled ? "Configuración guardada. Acceso a Orders validado." : "Configuración guardada. Cobros deshabilitados.");
+      if (form.isConnected) await paymentConfig(platform);
     } catch (e) {
-      $("#mpError").textContent = e.message;
+      error.textContent = e.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Guardar configuración";
     }
   };
 }
@@ -947,15 +1041,20 @@ async function paymentsPage(platform = false) {
         ? "Transferencias sujetas a aprobación del SuperAdmin."
         : "Suscripciones de la institución y cuotas según tus permisos.",
     ) +
-    `<section class="panel tablepanel"><div class="tablewrap"><table><thead><tr><th>ID</th><th>Concepto</th><th>Institución</th><th>Importe</th><th>Estado</th><th>Método</th><th>Acciones</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${p.id}</td><td>${p.purpose === "subscription" ? "Suscripción" : "Cuota #" + p.resource_id}</td><td>${esc(p.tenant_name || tenant()?.name || "—")}</td><td>${money(p.amount)}</td><td><span class="tag ${p.status === "paid" ? "done" : ""}">${esc({ pending: "Pendiente", review: "En revisión", paid: "Pagado", rejected: "Rechazado" }[p.status] || p.status)}</span></td><td>${esc(p.method || "—")}</td><td>${button("Ver / Pagar", "paymentDetail", p.id, "link")}${p.status === "review" && (platform || (Number(p.owner_id) === Number(state.tenant_id) && has("admin", "accountant"))) ? button("Revisar", "reviewPayment", p.id, "link") : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">Sin operaciones de pago.</td></tr>'}</tbody></table></div></section>`;
+    `<section class="panel tablepanel"><div class="tablewrap"><table><thead><tr><th>ID</th><th>Concepto</th><th>Institución</th><th>Importe</th><th>Estado</th><th>Método</th><th>Acciones</th></tr></thead><tbody>${rows.map((p) => `<tr><td>${p.id}</td><td>${p.purpose === "subscription" ? "Suscripción" : "Cuota #" + p.resource_id}</td><td>${esc(p.tenant_name || tenant()?.name || "—")}</td><td>${money(p.amount,p.currency || "ARS")}</td><td><span class="tag ${p.status === "paid" ? "done" : ""}">${esc({ pending: "Pendiente", review: "En revisión", paid: "Pagado", rejected: "Rechazado" }[p.status] || p.status)}</span></td><td>${esc(p.method || "—")}</td><td>${button("Ver / Pagar", "paymentDetail", p.id, "link")}${p.status === "review" && (platform || (Number(p.owner_id) === Number(state.tenant_id) && has("admin", "accountant"))) ? button("Revisar", "reviewPayment", p.id, "link") : ""}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">Sin operaciones de pago.</td></tr>'}</tbody></table></div></section>`;
 }
 async function createPayment(purpose, id) {
+  const [item,months]=String(id).split(":");
+  const storageKey="snb-pay:"+state.tenant_id+":"+purpose+":"+id;
+  let key=sessionStorage.getItem(storageKey);if(!key){key=crypto.randomUUID();sessionStorage.setItem(storageKey,key)}
   const p = await api("payments", {
     purpose,
-    plan_id: purpose === "subscription" ? Number(id) : null,
-    resource_id: purpose === "fee" ? Number(id) : null,
-    request_key: crypto.randomUUID(),
+    plan_id: purpose === "subscription" ? Number(item) : null,
+    ...(purpose==="subscription"&&months?{months:Number(months)}:{}),
+    resource_id: purpose === "fee" ? Number(item) : null,
+    request_key: key,
   });
+  sessionStorage.removeItem(storageKey);
   await go("payments");
   await paymentDetail(p.id);
 }
@@ -968,23 +1067,23 @@ async function paymentDetail(id) {
   ) {
     showModal(
       "Pago #" + p.id,
-      `<p>Institución: ${esc(p.tenant_name)}</p><p>Importe: ${money(p.amount)}</p><p>Estado: ${esc(p.status)}</p>${linkFile(p.proof_file_id, "Ver comprobante")}<p>${esc(p.review_note || "")}</p>${p.status === "review" ? button("Revisar transferencia", "reviewPayment", p.id, "primary") : ""}`,
+      `<p>Institución: ${esc(p.tenant_name)}</p><p>Importe: ${money(p.amount,p.currency || "ARS")}</p><p>Estado: ${esc(p.status)}</p>${linkFile(p.proof_file_id, "Ver comprobante")}<p>${esc(p.review_note || "")}</p>${p.status === "review" ? button("Revisar transferencia", "reviewPayment", p.id, "primary") : ""}`,
     );
     return;
   }
   const o = await api("payment_options", null, { id });
-  let html = `<p><strong>${money(p.amount)}</strong> · ${esc(p.status)}</p><p class="small">Referencia: ${esc(p.reference)}</p>${p.review_note ? `<p>${esc(p.review_note)}</p>` : ""}${linkFile(p.proof_file_id, "Comprobante presentado")}`;
+  let html = `<p><strong>${money(p.amount,p.currency || "ARS")}</strong> · ${esc(p.status)}</p><p class="small">Referencia: ${esc(p.reference)}</p>${p.review_note ? `<p>${esc(p.review_note)}</p>` : ""}${linkFile(p.proof_file_id, "Comprobante presentado")}`;
   if (p.status !== "paid") {
     html +=
       "<h3>Transferencia</h3>" +
       o.banks
         .map(
           (b) =>
-            `<section class="panel">${b.logo_file_id ? `<img class="logo-bank" src="./file.php?id=${b.logo_file_id}" alt="${esc(b.bank)}">` : ""}<p><strong>${esc(b.bank)}</strong> · ${esc(b.holder)}</p><p>CBU/CVU: ${esc(b.cbu)}<br>Alias: ${esc(b.alias)}</p>${["pending", "rejected"].includes(p.status) ? button("Informar transferencia", "transferProof", p.id + ":" + b.id) : ""}</section>`,
+            `<section class="panel">${b.logo_file_id ? `<img class="logo-bank" src="./file.php?id=${b.logo_file_id}" alt="${esc(b.bank)}">` : ""}<p><strong>${esc(b.bank)}</strong> · ${esc(b.holder)}</p><p>CBU/CVU: ${esc(b.cbu)}<br>Alias: ${esc(b.alias)}</p>${["pending", "rejected"].includes(p.status) && !p.checkout_url ? button("Informar transferencia", "transferProof", p.id + ":" + b.id) : ""}</section>`,
         )
         .join("");
     if (!o.banks.length) html += "<p>No hay cuentas bancarias habilitadas.</p>";
-    html += `<h3><img src="./assets/mercadopago.png" class="payment-logo" alt="Mercado Pago"></h3>${o.mercadopago ? button("Pagar con Mercado Pago", "checkout", p.id, "primary") + button("Consultar un pago", "verifyPayment", p.id) : "<p>Mercado Pago todavía no está configurado.</p>"}`;
+    html += `<h3><img src="./assets/mercadopago.png" class="payment-logo" alt="Mercado Pago"></h3>${o.recurring&&!p.mp_order_id ? ((o.mercadopago&&(!o.contract||o.contract.environment==="production")?button("Autorizar débito automático","checkoutRecurring",p.id+":production","primary"):"")+(o.mp_test&&(!o.contract||o.contract.environment==="test")?button("Checkout de prueba","checkoutRecurring",p.id+":test","secondary"):"")+(o.contract?button("Consultar estado","verifyPayment",p.id):"")+(!o.mercadopago&&!o.mp_test&&!o.contract?"<p>Suscripciones de Mercado Pago aún no configuradas o moneda no admitida.</p>":"")) : (o.mercadopago||p.mp_order_id ? button("Pagar con Mercado Pago", "checkout", p.id, "primary") + button("Consultar estado", "verifyPayment", p.id) : "<p>Mercado Pago todavía no está configurado.</p>")}`;
   }
   showModal("Operación #" + p.id, html);
 }
@@ -1007,7 +1106,7 @@ function reviewPayment(id) {
   const p = rows.find((p) => String(p.id) === String(id));
   showModal(
     "Revisar transferencia #" + id,
-    `<p>${money(p.amount)} · ${esc(p.tenant_name || tenant()?.name)}</p>${linkFile(p.proof_file_id, "Descargar comprobante")}<form id="editForm">${select(
+    `<p>${money(p.amount,p.currency || "ARS")} · ${esc(p.tenant_name || tenant()?.name)}</p>${linkFile(p.proof_file_id, "Descargar comprobante")}<form id="editForm">${select(
       "decision",
       "Resultado",
       [
@@ -1024,15 +1123,16 @@ function reviewPayment(id) {
   );
 }
 function verifyPayment(id) {
+  const p=rows.find(x=>String(x.id)===String(id));
   showModal(
     "Consultar pago en Mercado Pago",
-    `<form id="editForm">${field("mp_payment_id", "Número de pago de Mercado Pago", "", "text", true)}<p>Se consultará el estado y se validará que el importe y la referencia correspondan a esta operación.</p></form>`,
+    `<form id="editForm">${p?.purpose==="subscription"&&!p?.mp_order_id ? "<p>Se consultará el contrato recurrente y las facturas asociadas.</p>" : (p?.mp_order_id ? "<p>Orden: "+esc(p.mp_order_id)+"</p>" : field("mp_payment_id", "Número de pago anterior (si corresponde)", "", "text", false))}<p>Se consultará el estado y se validará que el importe y la referencia correspondan a esta operación.</p></form>`,
     async () => {
       const r = await api("verify_payment", {
         id: Number(id),
         ...formValues(),
       });
-      toast("Estado informado por Mercado Pago: " + r.status);
+      toast(r.accredited ? "Pago acreditado." : "Estado de Mercado Pago: " + r.status + (r.status_detail ? " · " + r.status_detail : ""));
       await go("payments");
     },
     "Consultar",
@@ -1157,7 +1257,7 @@ function exportRows() {
   const keys = Object.keys(state.modules[route].fields);
   const safe = (v) => {
     let s = String(v ?? "");
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^[\t\r\n]|^[\s\uFEFF]*[=+\-@]/.test(s)) s = "'" + s;
     return '"' + s.replaceAll('"', '""') + '"';
   };
   const csv =
@@ -1212,6 +1312,7 @@ document.addEventListener("click", async (ev) => {
         break;
       case "logout":
         await api("logout", {});
+        try{sessionStorage.removeItem(navKey0215());sessionStorage.removeItem(navKey0215('grade'));}catch{}
         $("#modal").close();
         await boot();
         break;
@@ -1250,6 +1351,11 @@ document.addEventListener("click", async (ev) => {
         await api("mark_read", { id: Number(arg) });
         toast("Lectura registrada.");
         break;
+      case "editBillingCycle": editBillingCycle(arg); break;
+      case "syncMPPlan": syncMPPlan(arg); break;
+      case "subscriptionHistory": await subscriptionHistory(arg); break;
+      case "manageSubscription": manageSubscription(arg); break;
+      case "checkoutRecurring": checkoutRecurring(arg); break;
       case "editPlan":
         editPlan(arg);
         break;

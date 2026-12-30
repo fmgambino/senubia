@@ -1,6 +1,6 @@
 'use strict';
 // Espacios de trabajo y observabilidad, separados de la gestión educativa.
-let workspaceRole='', noticeFilter='all', auditOffset=0, auditFilters={}, statsDays=7;
+let workspaceRole='', noticeFilter='all', auditOffset=0, auditLimit=25, auditFilters={}, statsDays=7;
 let statsTimer=null, statsBusy=false, statsGeneration=0, auditResult=null, statsResult=null;
 const personaLabel=r=>r==='superadmin'?'SuperAdmin':(state.role_names[r]||r);
 const workspaceDescriptions={
@@ -19,7 +19,7 @@ const workspaceDescriptions={
 const workspaceActions={
  superadmin:['institutions','plans','statistics','audit','settings'],admin:['student','users','shield','notice','billing'],
  director:['grade','student_attendance','conduct','notice','audit'],secretary:['student','enrollment','course','notice'],
- teacher:['course','task','submission','payslip'],accountant:['fee','payments','expense','paymentconfig'],
+ teacher:['grade','course','task','submission','payslip'],accountant:['fee','payments','expense','paymentconfig'],
  hr:['staff','leave','punch','payslip'],preceptor:['student_attendance','conduct','student','notice'],
  student:['lesson','task','grade','fee'],guardian:['student','grade','fee','payments'],staff:['payslip','leave','punch','notice']
 };
@@ -60,11 +60,13 @@ async function composeWorkspaceNotice(){
  if(state.tenant_id)return composeNotice();
  showModal('Notificación de plataforma',`<form id="editForm">${field('title','Asunto','','text',true)}<label class="field">Mensaje<textarea name="body" required maxlength="10000"></textarea></label>${select('tenant_id','Destinatarios',[[0,'Todas las instituciones'],...state.tenants.map(t=>[t.id,t.name])])}</form>`,async()=>{await api('platform_notice',formValues());toast('Notificación enviada.');await notificationsPage();await refreshNotices()},'Enviar');
 }
+function auditPager024(d){return `<div class="pager pager024"><span>${d.total?auditOffset+1:0}–${Math.min(auditOffset+auditLimit,d.total)} de ${d.total}</span><div class="actions"><label>Mostrar <select class="audit-limit024">${[5,10,25,50,100,250,500,1000].map(n=>'<option '+(n===auditLimit?'selected':'')+'>'+n+'</option>').join('')}</select></label>${button('Anterior','auditPage',String(Math.max(0,auditOffset-auditLimit)),'secondary','left')}${button('Siguiente','auditPage',String(auditOffset+auditLimit<d.total?auditOffset+auditLimit:auditOffset),'secondary','right')}</div></div>`}
 async function auditPage(){
- const d=await api('audit_query',null,{...auditFilters,offset:auditOffset});auditResult=d;
+ const d=await api('audit_query',null,{...auditFilters,offset:auditOffset,limit:auditLimit});auditResult=d;
  $('#content').innerHTML=heading('Auditoría',`${d.total} eventos · historial de accesos, cambios y operaciones`,button('Exportar página CSV','exportAudit','','secondary','download'))+
  `<form id="auditFilters" class="filter-grid">${field('q','Usuario o acción',auditFilters.q||'')}${field('from','Desde',auditFilters.from||'','date')}${field('to','Hasta',auditFilters.to||'','date')}${state.user.superadmin?select('tenant_id','Ámbito',[['','Toda la plataforma'],[0,'SENUBIA'],...state.tenants.map(t=>[t.id,t.name])],auditFilters.tenant_id??''):''}<button class="primary">Filtrar</button></form>`+
- `<section class="panel tablepanel"><div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Ámbito</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>${d.rows.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.institution||'SENUBIA')}</td><td>${esc(a.name||'Cuenta no disponible')}</td><td>${esc(a.action)}</td><td class="scroll-text">${esc(a.detail)}</td></tr>`).join('')||'<tr><td colspan="5">Sin eventos para este filtro.</td></tr>'}</tbody></table></div><div class="actions">${button('Anterior','auditPage',String(Math.max(0,auditOffset-50)))}<span>${d.total?auditOffset+1:0}–${Math.min(auditOffset+50,d.total)} de ${d.total}</span>${button('Siguiente','auditPage',String(auditOffset+50<d.total?auditOffset+50:auditOffset))}</div></section>`;
+ `<section class="panel tablepanel">${auditPager024(d)}<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Ámbito</th><th>Usuario</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>${d.rows.map(a=>`<tr><td>${esc(a.created_at)}</td><td>${esc(a.institution||'SENUBIA')}</td><td>${esc(a.name||'Cuenta no disponible')}</td><td>${esc(a.action)}</td><td class="scroll-text">${esc(a.detail)}</td></tr>`).join('')||'<tr><td colspan="5">Sin eventos para este filtro.</td></tr>'}</tbody></table></div>${auditPager024(d)}</section>`;
+ document.querySelectorAll('.audit-limit024').forEach(el=>el.onchange=()=>{auditLimit=Number(el.value);auditOffset=0;auditPage().catch(e=>toast(e.message,true))});
  $('#auditFilters').onsubmit=async ev=>{ev.preventDefault();auditFilters=Object.fromEntries(new FormData(ev.target));auditOffset=0;await auditPage()};
 }
 function bytesLabel(n){if(n===null||n===undefined)return 'No disponible';return new Intl.NumberFormat('es-AR',{maximumFractionDigits:2}).format(n/1048576)+' MB'}
@@ -97,7 +99,7 @@ document.addEventListener('click',async ev=>{
  case 'noticeFilter':noticeFilter=arg;await notificationsPage();break;
  case 'readNotices':await api('notifications',arg==='all'?{all:true}:{keys:[arg]});await notificationsPage();await refreshNotices();break;
  case 'auditPage':auditOffset=Number(arg);await auditPage();break;
- case 'exportAudit':{const list=[['Fecha','Institución','Usuario','Acción','Detalle'],...auditResult.rows.map(a=>[a.created_at,a.institution||'SENUBIA',a.name,a.action,a.detail])];const safe=v=>{let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};downloadBlob('\ufeff'+list.map(r=>r.map(safe).join(';')).join('\r\n'),'SENUBIA_auditoria.csv','text/csv');break}
+ case 'exportAudit':{const list=[['Fecha','Institución','Usuario','Acción','Detalle'],...auditResult.rows.map(a=>[a.created_at,a.institution||'SENUBIA',a.name,a.action,a.detail])];const safe=v=>{let s=String(v??'');if(/^[\t\r\n]|^[\s\uFEFF]*[=+@\-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};downloadBlob('\ufeff'+list.map(r=>r.map(safe).join(';')).join('\r\n'),'SENUBIA_auditoria.csv','text/csv');break}
  case 'refreshStatistics':await statisticsPage();break;
  case 'exportStatistics':downloadJSON(statsResult,'SENUBIA_estadisticas.json');break;
  case 'logout':clearInterval(statsTimer);statsGeneration++;workspaceRole='';break;

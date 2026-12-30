@@ -1,0 +1,9 @@
+# SENUBIA
+
+> Sistema Educativo en la Nube con IA, desarrollado por Electrónica Gambino. Plataforma web piloto para la gestión académica, administrativa y aula virtual de instituciones educativas.
+
+## Información pública
+- [Descripción de SENUBIA](https://senubia.com.ar/acerca.html): alcance funcional y estado del producto.
+- [Electrónica Gambino](https://electronicagambino.com/): desarrollador.
+
+La aplicación requiere autenticación. Las rutas privadas y los datos de instituciones no forman parte del contenido público. Las integraciones externas de IA están pendientes en la versión piloto.

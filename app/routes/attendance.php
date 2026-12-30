@@ -158,3 +158,38 @@ if ($action === "import_attendance" && $method === "POST") {
         "sample" => array_slice($ok, 0, 10),
     ]);
 }
+
+if($action==='student_attendance0220'){
+ permit(['admin','preceptor','teacher']);
+ if(!module_permission('student_attendance','write'))fail('Sin permiso de asistencia.',403);
+ $body=$method==='POST'?input():$_GET;$cid=(int)($body['course_id']??0);
+ $c=resource($cid,'course')['data'];
+ if(!has(['admin','preceptor'])&&(int)$c['teacher_id']!==(int)user()['id'])fail('Curso fuera de tu asignación.',403);
+ $roster=[];
+ foreach(sql("SELECT data FROM resources WHERE tenant_id=? AND kind='enrollment' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.course_id'))=?",[tid(),$cid])->fetchAll() as $r){
+ $d=json_decode($r['data'],true);if(($d['status']??'')==='Retirado')continue;$s=resource((int)$d['student_id'],'student');$roster[(int)$s['id']]=['id'=>(int)$s['id'],'name'=>$s['data']['name'],'document'=>$s['data']['document']??'','matricula'=>$s['data']['matricula']??$s['id']];}
+ $load=function()use($cid){$out=[];foreach(sql("SELECT id,rev,data FROM resources WHERE tenant_id=? AND kind='student_attendance' AND JSON_UNQUOTE(JSON_EXTRACT(data,'$.course_id'))=?",[tid(),$cid])->fetchAll() as $r){$d=json_decode($r['data'],true);$out[]=$d+['id'=>(int)$r['id'],'rev'=>(int)$r['rev']];}return $out;};
+ if($method==='POST'){
+ writable(true);$date=(string)($body['date']??'');$n=filter_var($body['class_number']??null,FILTER_VALIDATE_INT);$term=(int)($body['term']??0);$marks=$body['marks']??[];
+ $dt=DateTimeImmutable::createFromFormat('!Y-m-d',$date);
+ if(!$dt||$dt->format('Y-m-d')!==$date||(!is_demo_tenant()&&substr($date,0,4)!==(string)$c['year'])||$n<1||$n>1000||!in_array($term,[1,2,3],true)||!is_array($marks)||count($marks)!==count($roster)||!$roster)fail('Clase, fecha o listado inválido.');
+ foreach($roster as $id=>$s){
+ $m=$marks[$id]??null;if(is_string($m))$m=['status'=>$m==='Justificada'?'Ausente':$m,'justified'=>$m==='Justificada'];
+ if(!is_array($m)||!in_array($m['status']??null,['Presente','Ausente','Tardanza'],true))fail('Asistencia incompleta.');
+ $status=$m['status'];$just=$status!=='Presente'&&!empty($m['justified']);$arrival=$status==='Tardanza'?trim((string)($m['arrival']??'')):'';
+ if($status==='Tardanza'&&!preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/D',$arrival))fail('Indicá la hora de llegada de cada tardanza.');
+ $reason=$just?trim((string)($m['reason']??'')):'';
+ if(strlen($reason)>1000)fail('Motivo demasiado largo.');
+ $marks[$id]=['status'=>$status,'justified'=>$just,'arrival'=>$arrival,'reason'=>$reason];
+ }
+ allowed_write('student_attendance',['course_id'=>$cid]);
+ db()->beginTransaction();try{
+ sql('SELECT id FROM tenants WHERE id=? FOR UPDATE',[tid()]);$old=[];
+ foreach($load() as $r){$rn=(int)($r['class_number']??0);if($rn===$n&&substr($r['date'],0,4)===substr($date,0,4)&&$r['date']!==$date)throw new RuntimeException('Número de clase ya utilizado en otra fecha.');if($r['date']===$date&&($rn===$n||$rn===0)){if(isset($old[$r['student_id']]))throw new RuntimeException('Registros duplicados: revisar historial.');$old[$r['student_id']]=$r;}}
+ foreach($roster as $id=>$s){$r=$old[$id]??null;$d=['course_id'=>$cid,'student_id'=>$id,'date'=>$date,'class_number'=>$n,'term'=>$term,'notes'=>$r['notes']??'']+$marks[$id];
+ if($r)sql('UPDATE resources SET data=?,rev=rev+1 WHERE tenant_id=? AND id=?',[json($d),tid(),$r['id']]);else sql("INSERT INTO resources(tenant_id,kind,data,created_by) VALUES(?,'student_attendance',?,?)",[tid(),json($d),user()['id']]);}
+ audit('student_attendance.class.saved',['course_id'=>$cid,'date'=>$date,'class_number'=>$n,'count'=>count($roster)]);db()->commit();
+ }catch(Throwable $e){if(db()->inTransaction())db()->rollBack();fail($e->getMessage(),409);}
+ }
+ reply(['students'=>array_values($roster),'records'=>$load()]);
+}

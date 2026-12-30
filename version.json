@@ -1,1 +1,5 @@
-{"version":"0.2.3","released_at":"2026-12-28","description":"Roles y Permisos desde SuperAdmin e institución DEMO"}
+{
+    "version": "0.2.27-rc1",
+    "released_at": "2026-12-30T02:08:25+00:00",
+    "description": "Candidata integral: calificaciones, libreta docente, suscripciones recurrentes, seguridad y PWA. Validación externa Mercado Pago pendiente."
+}

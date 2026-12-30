@@ -54,15 +54,24 @@ if ($action === "list") {
     foreach ($rows as $r) {
         $r["data"] = json_decode($r["data"], true);
         if (can_read($r)) {
+            if($k==="student")$r["data"]=academic_student_name($r["data"]);
+            if($k==="grade")$r["data"]=snb027_display_record($r["data"]);
             $out[] = $r;
         }
     }
     reply($out);
 }
 if ($action === "save" && $method === "POST") {
-    writable();
     $b = input();
     $k = $b["kind"] ?? "";
+    if($k==="grade"){
+        require_once ROOT.'/app/grade_service027.php';
+        $d=$b['data']??[];
+        if(!is_array($d))fail('Calificación inválida.',422);
+        $d['id']=(int)($b['id']??0);$d['rev']=(int)($b['rev']??0);
+        reply(snb027_grade_transaction((int)($d['course_id']??0),(int)($d['student_id']??0),$d));
+    }
+    writable(in_array($k,["student","course","enrollment","grade","student_attendance","conduct"],true));
     if (!isset(modules()[$k])) {
         fail("Módulo inválido.");
     }
@@ -143,6 +152,20 @@ if ($action === "save" && $method === "POST") {
     db()->beginTransaction();
     try {
         sql("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tid()]);
+        if($k==="student"){
+            if(!empty($b['create_account'])){
+                permit(['admin']);
+                if(!empty($d['user_id']))throw new RuntimeException('Elegí una cuenta existente o creá una nueva, no ambas.');
+                $email=strtolower(trim((string)($b['account_email']??'')));$password=(string)($b['account_password']??'');
+                if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($password)<12)throw new RuntimeException('Correo válido y contraseña de 12 caracteres como mínimo.');
+                if(sql('SELECT id FROM users WHERE email=?',[$email])->fetch())throw new RuntimeException('Ese correo ya tiene cuenta. Vinculala desde Usuarios antes de guardar el legajo.');
+                sql('INSERT INTO users(name,email,password_hash) VALUES(?,?,?)',[$d['name'],$email,password_hash($password,PASSWORD_DEFAULT)]);
+                $d['user_id']=(string)db()->lastInsertId();
+                sql('INSERT INTO memberships(tenant_id,user_id,roles) VALUES(?,?,?)',[tid(),$d['user_id'],json(['student'])]);
+            }
+            academic_unique_student($d,$id);
+        }
+        if($k==="grade"){grade_assert_write($d,$old);academic_unique_grade($d,$id);}
         if (
             $k === "student" &&
             sql(
@@ -203,9 +226,15 @@ if ($action === "save" && $method === "POST") {
     reply(["id" => $id]);
 }
 if ($action === "delete" && $method === "POST") {
-    writable();
     $b = input();
     $r = resource((int) ($b["id"] ?? 0));
+    if($r['kind']==='grade'){
+        require_once ROOT.'/app/grade_service027.php';
+        $d=$r['data'];$d['id']=(int)$r['id'];$d['rev']=(int)($b['rev']??0);$d['grade']=null;
+        $result=snb027_grade_transaction((int)$d['course_id'],(int)$d['student_id'],$d);
+        reply(['ok'=>true]+$result);
+    }
+    writable();
     if(!isset(modules()[$r["kind"]]))fail("Este módulo no está disponible.",410);
     permit(["admin"]);
     if (
@@ -247,11 +276,12 @@ if ($action === "delete" && $method === "POST") {
             }
         }
     }
-    sql("DELETE FROM resources WHERE tenant_id=? AND id=? AND rev=?", [
+    $deleted=sql("DELETE FROM resources WHERE tenant_id=? AND id=? AND rev=?", [
         tid(),
         $r["id"],
         (int) ($b["rev"] ?? 0),
-    ]);
+    ])->rowCount();
+    if(!$deleted)fail("El registro cambió. Recargá la planilla.",409);
     audit("resource.deleted", ["id" => $r["id"], "kind" => $r["kind"]]);
     reply(["ok" => true]);
 }

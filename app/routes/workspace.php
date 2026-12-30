@@ -31,7 +31,7 @@ if($action==='workspace'){
     $requested=(string)($_GET['role']??'');$profile=$u['superadmin']?'superadmin':(in_array($requested,$rs,true)?$requested:($rs[0]??'staff'));$cards=[];
     $sets=[
       'admin'=>['student','course','enrollment','notice'],'director'=>['student','course','student_attendance','conduct'],
-      'secretary'=>['student','enrollment','course','notice'],'teacher'=>['course','task','submission','payslip'],
+      'secretary'=>['student','enrollment','course','notice'],'teacher'=>['grade','course','task','payslip'],
       'accountant'=>['fee','expense','payslip','notice'],'hr'=>['staff','leave','punch','payslip'],
       'preceptor'=>['student','student_attendance','conduct','notice'],'student'=>['course','task','grade','fee'],
       'guardian'=>['student','grade','fee','notice'],'staff'=>['payslip','leave','punch','notice']];
@@ -50,7 +50,7 @@ if($action==='audit_query'){
     elseif(isset($_GET['tenant_id'])&&$_GET['tenant_id']!==''){$where[]='a.tenant_id=?';$params[]=(int)$_GET['tenant_id'];}
     foreach(['from','to'] as $k)if(!empty($_GET[$k])){if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET[$k]))fail('Fecha inválida.');$where[]='a.created_at'.($k==='from'?'>=?':'<=?');$params[]=$_GET[$k].($k==='from'?' 00:00:00':' 23:59:59');}
     if(!empty($_GET['q'])){$where[]='(a.action LIKE ? OR u.name LIKE ?)';$params[]='%'.substr((string)$_GET['q'],0,100).'%';$params[]=end($params);}
-    $filter=$where?' WHERE '.implode(' AND ',$where):'';$limit=50;$offset=max(0,min(1000000,(int)($_GET['offset']??0)));
+    $filter=$where?' WHERE '.implode(' AND ',$where):'';$limit=(int)($_GET['limit']??50);if(!in_array($limit,[5,10,25,50,100,250,500,1000],true))$limit=50;$offset=max(0,min(1000000,(int)($_GET['offset']??0)));
     $base=' FROM audit a LEFT JOIN users u ON u.id=a.user_id LEFT JOIN tenants t ON t.id=a.tenant_id';
     $total=(int)sql('SELECT COUNT(*)'.$base.$filter,$params)->fetchColumn();$rows=sql('SELECT a.*,u.name,t.name AS institution'.$base.$filter.' ORDER BY a.id DESC LIMIT '.$limit.' OFFSET '.$offset,$params)->fetchAll();
     reply(['rows'=>$rows,'total'=>$total,'offset'=>$offset,'limit'=>$limit]);

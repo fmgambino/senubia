@@ -177,7 +177,7 @@ function h($s)
 {
     return htmlspecialchars((string) $s, ENT_QUOTES, "UTF-8");
 }
-?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instalador SENUBIA</title><link rel="stylesheet" href="../assets/sitra.css"><link rel="stylesheet" href="../assets/senubia.css"></head><body><main class="installer"><div class="brand"><img src="../icon.svg" alt="SENUBIA"><h1>Instalación de SENUBIA</h1></div><p>PWA SaaS · PHP + MySQL · Versión piloto 0.1.2</p>
+?><!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instalador SENUBIA</title><link rel="stylesheet" href="../assets/sitra.css"><link rel="stylesheet" href="../assets/senubia.css"></head><body><main class="installer"><div class="brand"><img src="../icon.svg" alt="SENUBIA"><h1>Instalación de SENUBIA</h1></div><p>PWA SaaS · PHP + MySQL · Versión 0.2.5</p>
 <?php if (
     $done
 ): ?><section class="panel"><h2>Instalación completada</h2><p>El instalador quedó bloqueado. Conservá una copia privada de la configuración y retiralo del servidor.</p><a class="primary button" href="../">Ingresar a SENUBIA</a><ol><li>Creá una institución.</li><li>Configurá precios y publicá tus planes.</li><li>Asigná una suscripción y creá al administrador institucional.</li><li>Configurá tus cuentas bancarias y Mercado Pago.</li></ol></section>

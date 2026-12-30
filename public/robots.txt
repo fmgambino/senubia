@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /acerca.html
+Allow: /sitemap.xml
+Allow: /llms.txt
+Disallow: /
+Sitemap: https://senubia.com.ar/sitemap.xml

@@ -1,0 +1,25 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const handlers = {};
+const deleted = [], matches = [], preloaded = [];
+let skipped = false, claimed = false;
+let fetchFailure = false;
+const cache = {addAll: async rs => {preloaded.push(...rs);}, match: async k => {matches.push(k); return "cached:"+k;}};
+const caches = {open: async name => {assert.equal(name,"senubia-static-v0.2.27-rc1");return cache;}, keys:async()=>["senubia-static-v0.2.26","unrelated-cache","senubia-static-v0.2.27-rc1"],delete:async k=>deleted.push(k)};
+const self = {registration:{scope:"https://senubia.example/"},location:{origin:"https://senubia.example"},addEventListener:(k,f)=>handlers[k]=f,skipWaiting:()=>{skipped=true;},clients:{claim:()=>{claimed=true;}}};
+vm.runInNewContext(fs.readFileSync("public_html/sw.js","utf8"), {self,caches,URL,Request,fetch:async()=>{if(fetchFailure)throw Error("offline");return "network";}});
+(async()=>{
+ let task;
+ handlers.install({waitUntil:p=>task=p});await task;
+ assert(skipped);assert(preloaded.length>=12);assert(preloaded.every(r=>r.cache==="reload"));console.log("PASS SW install/precache + skipWaiting");
+ handlers.activate({waitUntil:p=>task=p});await task;assert.deepEqual(deleted,["senubia-static-v0.2.26"]);assert(claimed);console.log("PASS old PWA cache eviction; unrelated preserved");
+ const dispatch=(url,method="GET",mode="cors")=>{let result;handlers.fetch({request:{url,method,mode},respondWith:p=>result=p});return result;};
+ assert.equal(await dispatch("https://senubia.example/assets/academic.js?v=0.2.27-rc1"),"cached:https://senubia.example/assets/academic.js");
+ assert.equal(dispatch("https://senubia.example/assets/app.js?v=0.2.26"),undefined);console.log("PASS release-specific versioned static assets");
+ for(const [url,method] of [["https://senubia.example/api.php?action=session","GET"],["https://senubia.example/api.php?action=login","POST"],["https://another.example/assets/app.js","GET"],["https://senubia.example/file.php?id=1","GET"]])assert.equal(dispatch(url,method),undefined);
+ console.log("PASS API, private files, mutations and cross-origin never cached");
+ assert.equal(await dispatch("https://senubia.example/","GET","navigate"),"network");
+ fetchFailure=true;assert.equal(await dispatch("https://senubia.example/","GET","navigate"),"cached:https://senubia.example/offline.html");
+ console.log("PASS navigation network-first with offline fallback");
+})().catch(e=>{console.error(e.message);process.exitCode=1;});

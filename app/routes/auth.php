@@ -49,37 +49,28 @@ if ($action === "session") {
         "profile" => $u?setting('user:'.$u['id']):null,
         "oauth_message" => $_SESSION['oauth_message']??'',
         "google_enabled" => !empty(integration_settings()['google_client_id'])&&!empty(integration_settings()['google_client_secret']),
-        "permissions" => $u&&!empty($_SESSION['tenant_id'])?setting('permissions:'.$_SESSION['tenant_id']):[],
+        "permissions" => $u&&!empty($r)&&!empty($_SESSION['tenant_id'])?setting('permissions:'.$_SESSION['tenant_id']):[],
     ]);
 }
 if ($action === "login" && $method === "POST") {
     $b = input();
-    $email = strtolower(trim((string) ($b["email"] ?? "")));
+    $email = is_string($b["email"]??null) ? strtolower(trim($b["email"])) : "";
     $ip = $_SERVER["REMOTE_ADDR"] ?? "";
     $bucket = hash("sha256", $ip);
-    $limit = sql("SELECT * FROM login_attempts WHERE bucket=?", [
-        $bucket,
-    ])->fetch();
-    if (
-        $limit &&
-        (int) $limit["attempts"] >= 10 &&
-        strtotime($limit["last_at"]) > time() - 900
-    ) {
-        fail("Demasiados intentos. Esperá 15 minutos.", 429);
+    auth_reserve_attempt($bucket, 10);
+    $password = $b["password"] ?? "";
+    if (!is_string($password) || strlen($password)>4096 || !is_string($b["email"]??null) || strlen($email)>190) {
+        fail("Correo o contraseña incorrectos.", 401);
     }
     $u = sql("SELECT * FROM users WHERE email=?", [$email])->fetch();
     if (
         !$u ||
         !password_verify(
-            (string) ($b["password"] ?? ""),
+            $password,
             $u["password_hash"],
         ) ||
         !$u["active"]
     ) {
-        sql(
-            "INSERT INTO login_attempts(bucket,attempts,last_at) VALUES(?,1,NOW()) ON DUPLICATE KEY UPDATE attempts=IF(last_at<DATE_SUB(NOW(),INTERVAL 15 MINUTE),1,attempts+1),last_at=NOW()",
-            [$bucket],
-        );
         fail("Correo o contraseña incorrectos.", 401);
     }
 
@@ -124,103 +115,65 @@ if ($action === "login" && $method === "POST") {
     reply(["ok" => true]);
 }
 if ($action === "webhook" && $method === "POST") {
-    // El webhook no confía en el cuerpo ni en el estado recibido: firma + consulta autenticada a MP.
-    $own = (int) ($_GET["owner"] ?? -1);
-    $s = sql("SELECT * FROM payment_settings WHERE owner_id=?", [
-        $own,
-    ])->fetch();
-    if (!$s || !$s["mp_enabled"]) {
-        fail("No disponible.", 404);
+    if (isset($_GET["mp_env"])) mp_sub_webhook_route((string)$_GET["mp_env"]);
+    $ownerRaw=(string)($_GET["owner"]??"");
+    if(!ctype_digit($ownerRaw))fail("No disponible.",404);
+    $own=(int)$ownerRaw;
+    $s=sql("SELECT * FROM payment_settings WHERE owner_id=?",[$own])->fetch();
+    if(!$s||empty($s["mp_token"])||empty($s["mp_webhook_secret"]))fail("No disponible.",404);
+    // PHP normaliza data.id a data_id; se firma el parámetro, no el cuerpo.
+    $id=(string)($_GET["data_id"]??$_GET["data.id"]??"");
+    if(!mp_webhook_signature_valid($id,(string)($_SERVER["HTTP_X_SIGNATURE"]??""),(string)($_SERVER["HTTP_X_REQUEST_ID"]??""),unseal($s["mp_webhook_secret"]),time()))fail("Firma inválida.",401);
+    if(mp_order_id_valid($id)){
+        $p=sql("SELECT * FROM payments WHERE mp_order_id=? AND owner_id=?",[$id,$own])->fetch();
+        if(!$p)reply(["ignored"=>true]);
+        reconcile_mp_order($p,$id);reply(["ok"=>true]);
     }
-    $raw = file_get_contents("php://input");
-    $b = json_decode($raw, true) ?? [];
-    $id =
-        (string) ($_GET["data_id"] ??
-            ($_GET["data.id"] ?? ($b["data"]["id"] ?? "")));
-    $sig = $_SERVER["HTTP_X_SIGNATURE"] ?? "";
-    $parts = [];
-    foreach (explode(",", $sig) as $part) {
-        $kv = explode("=", trim($part), 2);
-        if (count($kv) === 2) {
-            $parts[$kv[0]] = $kv[1];
-        }
-    }
-    $ts = $parts["ts"] ?? "";
-    $requestId = $_SERVER["HTTP_X_REQUEST_ID"] ?? "";
-    $secret = unseal($s["mp_webhook_secret"]);
-    if (
-        !$secret ||
-        !ctype_digit($ts) ||
-        !$requestId ||
-        !preg_match('/^\d{1,30}$/', $id)
-    ) {
-        fail("Firma incompleta.", 401);
-    }
-    $timestamp = (int) $ts;
-    if ($timestamp > 100000000000) {
-        $timestamp = (int) ($timestamp / 1000);
-    }
-    if (abs(time() - $timestamp) > 600) {
-        fail("Notificación vencida.", 401);
-    }
-    $manifest =
-        "id:" .
-        strtolower($id) .
-        ";request-id:" .
-        $requestId .
-        ";ts:" .
-        $ts .
-        ";";
-    $expected = hash_hmac("sha256", $manifest, $secret);
-    if (!hash_equals($expected, $parts["v1"] ?? "")) {
-        fail("Firma inválida.", 401);
-    }
-    $pay = api_mp("GET", "/v1/payments/" . $id, unseal($s["mp_token"]));
-    $p = sql("SELECT * FROM payments WHERE reference=? AND owner_id=?", [
-        $pay["external_reference"] ?? "",
-        $own,
-    ])->fetch();
-    if (!$p) {
-        reply(["ignored" => true]);
-    }
-    reconcile_mp($p, $id);
-    reply(["ok" => true]);
+    // Solo pagos numéricos legacy ya iniciados.
+    $pay=api_mp("GET","/v1/payments/".$id,unseal($s["mp_token"]));
+    $p=sql("SELECT * FROM payments WHERE reference=? AND owner_id=? AND mp_order_id IS NULL AND checkout_url IS NOT NULL AND NOT EXISTS (SELECT 1 FROM snb_mp_contracts c WHERE c.payment_id=payments.id)",[$pay["external_reference"]??"",$own])->fetch();
+    if(!$p)reply(["ignored"=>true]);
+    reconcile_mp($p,$id);reply(["ok"=>true]);
 }
 user();
-if (
-    $action !== "select_tenant" &&
-    !empty($_SERVER["HTTP_X_TENANT_ID"]) &&
-    (int) $_SERVER["HTTP_X_TENANT_ID"] !== (int) ($_SESSION["tenant_id"] ?? 0)
-) {
-    fail(
-        "La institución activa cambió en otra pestaña. Recargá antes de continuar.",
-        409,
-    );
-}
+if ($action !== "select_tenant") assert_tenant_request();
 if ($action === "logout" && $method === "POST") {
     audit("auth.logout");
     $_SESSION = [];
+    $cookie=session_get_cookie_params();
+    setcookie(session_name(),"",["expires"=>time()-3600,"path"=>$cookie["path"],
+        "secure"=>$cookie["secure"],"httponly"=>true,"samesite"=>"Lax"]);
     session_destroy();
     reply(["ok" => true]);
 }
 if ($action === "password" && $method === "POST") {
     $b = input();
-    $h = sql("SELECT password_hash FROM users WHERE id=?", [
-        user()["id"],
-    ])->fetchColumn();
-    if (!password_verify($b["current"] ?? "", $h)) {
-        fail("Contraseña actual incorrecta.");
+    if (!valid_new_password($b["password"] ?? null)) {
+        fail("Usá entre 12 y 72 bytes de contraseña.");
     }
-    if (strlen($b["password"] ?? "") < 12) {
-        fail("Usá al menos 12 caracteres.");
+    $current = $b["current"] ?? null;
+    if (!is_string($current) || strlen($current)>4096) fail("Contraseña actual incorrecta.");
+    $id=(int)user()["id"];
+    db()->beginTransaction();
+    try {
+        $h = sql("SELECT password_hash FROM users WHERE id=? FOR UPDATE",[$id])->fetchColumn();
+        if (!$h || !password_verify($current,$h)) {
+            db()->rollBack();
+            fail("Contraseña actual incorrecta.");
+        }
+        sql("UPDATE users SET password_hash=? WHERE id=?", [
+            password_hash($b["password"], PASSWORD_DEFAULT), $id
+        ]);
+        $epoch=bin2hex(random_bytes(16));
+        audit("auth.password");
+        put_setting("session-revoked:".$id,["at"=>time(),"epoch"=>$epoch]);
+        db()->commit();
+    } catch(Throwable $e) {
+        if(db()->inTransaction())db()->rollBack();
+        throw $e;
     }
-    sql("UPDATE users SET password_hash=? WHERE id=?", [
-        password_hash($b["password"], PASSWORD_DEFAULT),
-        user()["id"],
-    ]);
     session_regenerate_id(true);
-    $epoch=bin2hex(random_bytes(16));put_setting("session-revoked:".user()["id"],["at"=>time(),"epoch"=>$epoch]);$_SESSION["auth_epoch"]=$epoch;
-    audit("auth.password");
+    $_SESSION["auth_epoch"]=$epoch;
     reply(["ok" => true]);
 }
 if ($action === "select_tenant" && $method === "POST") {

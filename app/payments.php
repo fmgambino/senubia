@@ -1,10 +1,17 @@
 <?php
+require_once __DIR__ . "/mp_orders.php";
+require_once __DIR__ . "/mp_subscriptions.php";
+mp_subscription_schema();
 function payment_access(array $p): bool
 {
+    if(($_GET["scope"]??"")==="platform")return (bool)user()["superadmin"]&&(int)$p["owner_id"]===0;
+    if(user()["superadmin"]&&empty($_SESSION["tenant_id"]))return (int)$p["owner_id"]===0;
+    if(!user()["superadmin"]&&($p["method"]==="mp_test"||sql("SELECT 1 FROM snb_mp_contracts WHERE payment_id=? AND environment='test'",[$p["id"]])->fetchColumn()))return false;
+    if($p["purpose"]==="subscription"&&!has(["admin","accountant"]))return false;
     return (int) $p["tenant_id"] === tid() &&
         (has(["admin"]) ||
             (int) $p["payer_user_id"] === (int) user()["id"] ||
-            ($p["purpose"] === "fee" && has(["accountant"])));
+            has(["accountant"]));
 }
 function get_payment(int $id): array
 {
@@ -18,6 +25,8 @@ function settle_payment(int $id, string $method, ?string $mpId = null): void
 {
     db()->beginTransaction();
     try {
+        $scope = sql("SELECT tenant_id,purpose FROM payments WHERE id=?",[$id])->fetch();
+        if ($scope && $scope["purpose"]==="subscription") sql("SELECT id FROM tenants WHERE id=? FOR UPDATE",[$scope["tenant_id"]]);
         $p = sql("SELECT * FROM payments WHERE id=? FOR UPDATE", [
             $id,
         ])->fetch();
@@ -28,7 +37,9 @@ function settle_payment(int $id, string $method, ?string $mpId = null): void
             db()->commit();
             return;
         }
+        if ($method==="transfer"&&($p["method"]!=="transfer"||$p["status"]!=="review"))throw new RuntimeException("La transferencia no está en revisión.");
         if ($p["purpose"] === "subscription") {
+            if ($method==="transfer" && sql("SELECT 1 FROM snb_mp_contracts WHERE active_tenant=? LIMIT 1",[$p["tenant_id"]])->fetchColumn()) throw new RuntimeException("Existe un débito recurrente vigente. Cancelalo antes de aprobar una transferencia.");
             sql("SELECT id FROM tenants WHERE id=? FOR UPDATE", [
                 $p["tenant_id"],
             ]);
@@ -56,9 +67,9 @@ function settle_payment(int $id, string $method, ?string $mpId = null): void
                     "+1 day",
                 );
             }
-            $end = $start
-                ->modify("+" . (int) $snap["months"] . " months")
-                ->modify("-1 day");
+            $months=(int)$snap["months"];
+            // Mantener las operaciones históricas de ciclos no estándar sin reinterpretarlas.
+            $end=isset(mp_cycle_names()[$months])?new DateTimeImmutable(mp_coverage_end($start->format("Y-m-d"),$months)):$start->modify("+".$months." months")->modify("-1 day");
             $starts =
                 $existing &&
                 (int) $existing["plan_id"] === (int) $p["plan_id"] &&

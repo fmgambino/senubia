@@ -6,7 +6,7 @@ header("X-Content-Type-Options: nosniff");
 header("Referrer-Policy: same-origin");
 header("X-Frame-Options: DENY");
 header(
-    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    "Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 );
 header("Cache-Control: no-store");
 ini_set("session.use_strict_mode", "1");
@@ -103,16 +103,34 @@ function input(): array
     }
     return $b;
 }
+// A missing token on both sides must never validate.
 function csrf(): void
 {
-    if (
-        !hash_equals(
-            $_SESSION["csrf"] ?? "",
-            $_SERVER["HTTP_X_CSRF_TOKEN"] ?? "",
-        )
-    ) {
+    $expected = $_SESSION["csrf"] ?? null;
+    $received = $_SERVER["HTTP_X_CSRF_TOKEN"] ?? null;
+    if (!is_string($expected) || !is_string($received) ||
+        !preg_match('/\A[a-f0-9]{64}\z/D', $expected) ||
+        !hash_equals($expected, $received)) {
         fail("La sesión cambió. Recargá la página.", 403);
     }
+}
+// New clients send 0 for the platform, and the exact tenant id otherwise.
+// Legacy clients may omit the header; server-side authorization remains mandatory.
+function assert_tenant_request(): void
+{
+    if (!array_key_exists("HTTP_X_TENANT_ID", $_SERVER)) return;
+    $value = $_SERVER["HTTP_X_TENANT_ID"];
+    if ($value === "") return;
+    if (!is_string($value) || !preg_match('/\A(?:0|[1-9][0-9]{0,18})\z/D', $value) ||
+        $value !== (string)(int)($_SESSION["tenant_id"] ?? 0)) {
+        fail("La institución activa cambió en otra pestaña. Recargá antes de continuar.",409);
+    }
+}
+// PASSWORD_DEFAULT is currently bcrypt. Prevent its 72-byte silent truncation.
+function valid_new_password(mixed $password): bool
+{
+    return is_string($password) && strlen($password) >= 12 && strlen($password) <= 72 &&
+        !str_contains($password, "\0");
 }
 function user(): array
 {
@@ -208,6 +226,10 @@ function audit(string $a, array $d = [], ?int $t = null): void
     ]);
     if(function_exists('notify_superadmins'))notify_superadmins($a,(int)user()['id'],$t??(int)($_SESSION['tenant_id']??0));
 }
+function is_demo_tenant(): bool
+{
+    $t=tid();return (bool)sql("SELECT id FROM tenants WHERE id=? AND slug='senubia-demo' AND active=1",[$t])->fetchColumn()&&!empty(setting("demo:".$t)["created"]);
+}
 function active_subscription(): bool
 {
     return user()["superadmin"] ||
@@ -216,9 +238,9 @@ function active_subscription(): bool
             [tid()],
         )->fetchColumn();
 }
-function writable(): void
+function writable(bool $demoAcademic=false): void
 {
-    if (!active_subscription()) {
+    if (!active_subscription() && !($demoAcademic && is_demo_tenant())) {
         fail(
             "Suscripción pendiente o vencida. Administración puede renovarla desde Mi suscripción.",
             402,
@@ -241,6 +263,7 @@ function own_student(int $id): bool
 {
     $r = resource($id, "student")["data"];
     return (int) ($r["guardian_id"] ?? 0) === (int) user()["id"] ||
+        (int) ($r["secondary_guardian_id"] ?? 0) === (int) user()["id"] ||
         (int) ($r["user_id"] ?? 0) === (int) user()["id"];
 }
 function course_access(int $id): bool
@@ -405,6 +428,11 @@ function allowed_write(string $k, array $d, ?array $old = null): void
     }
     permit(modules()[$k]["roles"]);
     if(!module_permission($k,"write"))fail("Escritura deshabilitada por el administrador.",403);
+    if ($k === "grade" && !has(["admin","secretary"])) {
+        $assigned = (int)(resource((int)$d["course_id"],"course")["data"]["teacher_id"]??0);
+        if (!has(["teacher"]) || $assigned !== (int)user()["id"]) fail("Solo podés calificar tus materias asignadas.",403);
+    }
+    if ($k === "grade") grade_assert_write($d,$old);
     if (has(["admin"])) {
         return;
     }
@@ -489,6 +517,14 @@ function allowed_write(string $k, array $d, ?array $old = null): void
 }
 function validate(string $k, array $data): array
 {
+    if ($k === 'grade') {
+        $cat = grade_category($data);
+        $data['category'] = $cat === 'Actitudes' ? 'Aptitudes' : $cat;
+        try { $valid = snb027_grade_value($data['grade'] ?? null); }
+        catch (InvalidArgumentException $e) { fail($e->getMessage(), 422); }
+        if ($valid === null) fail('Para eliminar una nota, usá la operación de calificaciones.', 422);
+        $data['grade'] = $valid;
+    }
     $out = [];
     foreach (modules()[$k]["fields"] as $key => $spec) {
         $p = explode("|", $spec);
@@ -591,6 +627,8 @@ function validate(string $k, array $data): array
     ) {
         fail("El alumno no está inscripto en este curso.");
     }
+    if($k==="student") $out=academic_validate_student($out);
+    if($k==="grade") $out=grade_normalize($out);
     return $out;
 }
 function student_count(int $t): int
@@ -606,6 +644,10 @@ function quota(?int $maximum = null): void
         "SELECT p.max_students FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.tenant_id=?",
         [tid()],
     )->fetch();
+    if (!$sub && is_demo_tenant()) {
+        if(student_count(tid())>=150)fail("La institución DEMO admite hasta 150 alumnos activos.",409);
+        return;
+    }
     if (!$sub) {
         fail("Asigná un plan antes de agregar alumnos.", 402);
     }
@@ -690,11 +732,15 @@ function api_mp(
         curl_setopt($c, CURLOPT_POSTFIELDS, json($body));
     }
     $raw = curl_exec($c);
-    $code = curl_getinfo($c, CURLINFO_HTTP_CODE);
+    $code = (int) curl_getinfo($c, CURLINFO_HTTP_CODE);
+    $errno = curl_errno($c);
     curl_close($c);
     if ($raw === false || $code < 200 || $code >= 300) {
+        // No registrar cuerpo, URL, encabezados ni credenciales.
+        error_log("SENUBIA Mercado Pago: HTTP " . $code . "; curl " . $errno);
         throw new RuntimeException(
             "Mercado Pago no confirmó la operación. Revisá credenciales y volvé a intentar.",
+            $code,
         );
     }
     $result = json_decode($raw, true);
@@ -758,7 +804,7 @@ function host_slug(): string
             PHP_URL_HOST,
         ),
     );
-    if ($host === $root) {
+    if ($host === $root || in_array($host, config()["platform_aliases"] ?? [], true)) {
         return "";
     }
     $suffix = "." . $root;
